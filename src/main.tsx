@@ -3,8 +3,11 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 
-if (localStorage.getItem('uiTheme') === 'wrb') {
-  document.documentElement.setAttribute('data-theme', 'wrb');
+const initialTheme = localStorage.getItem('uiTheme');
+if (initialTheme === 'wrb' || initialTheme === 'neu') {
+  document.documentElement.setAttribute('data-theme', initialTheme);
+} else {
+  document.documentElement.setAttribute('data-theme', 'neu');
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

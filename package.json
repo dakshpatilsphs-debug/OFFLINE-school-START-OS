@@ -12,9 +12,11 @@
   "dependencies": {
     "clsx": "2.1.1",
     "firebase": "^12.15.0",
+    "framer-motion": "^13.1.0",
     "git": "^0.1.5",
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.8",
+    "motion": "^13.1.0",
     "pocketbase": "^0.27.1",
     "react": "19.2.6",
     "react-dom": "19.2.6",

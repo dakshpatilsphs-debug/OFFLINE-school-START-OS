@@ -342,6 +342,88 @@ export const AttendanceSection: React.FC<AttendanceProps> = ({
     showNotification(`Monthly attendance grid exported`, 'success');
   };
 
+  // ===== Import Monthly Attendance Excel (Wide Grid Format) =====
+  const importMonthlyGridAttendance = async (wb: any) => {
+    const statusMap: Record<string, string> = { 'P': 'present', 'L': 'late', 'A': 'absent', 'C': 'absent' };
+    const sheets = (wb.SheetNames || []).filter((sn: string) => {
+      const rows: any[][] = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, defval: '' });
+      return rows.some(r => r && /ATTENDANCE/i.test(String(r[0] ?? '')));
+    });
+    if (sheets.length === 0) { showNotification('No monthly grid sheets found in file', 'error'); return; }
+
+    let success = 0, failed = 0;
+    const errors: string[] = [];
+    let processed = 0;
+    let totalCells = 0;
+
+    for (const sheetName of sheets) {
+      const aoa: any[][] = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1, defval: '' });
+      const title = String(aoa[0]?.[0] ?? '').trim();
+      const titleMatch = title.match(/([A-Za-z]+)\s+(\d{4})/);
+      let monthKey = selectedDate.substring(0, 7);
+      if (titleMatch) {
+        const monthNum = new Date(`${titleMatch[1]} 1, ${titleMatch[2]}`).getMonth() + 1;
+        if (!isNaN(monthNum)) monthKey = `${titleMatch[2]}-${String(monthNum).padStart(2, '0')}`;
+      } else {
+        continue;
+      }
+      const [year, month] = monthKey.split('-').map(Number);
+      const daysInMonth = new Date(year, month, 0).getDate();
+
+      const headerRowIdx = aoa.findIndex(row => row && (String(row[0] || '').trim() === 'Name' || String(row[0] || '').trim() === 'name'));
+      if (headerRowIdx < 0) { errors.push(`${sheetName}: header not found`); failed++; continue; }
+      const header = aoa[headerRowIdx];
+
+      // Find day columns (column header is a plain number 1..daysInMonth)
+      const dayCols: number[] = [];
+      for (let c = (header || []).length - 1; c >= 0; c--) {
+        const label = String(header[c] || '').trim();
+        const n = parseInt(label, 10);
+        if (!isNaN(n) && n >= 1 && n <= 31 && String(n) === label) dayCols.push(c);
+      }
+      if (dayCols.length === 0) { errors.push(`Sheet ${sheetName}: no day columns`); failed++; continue; }
+      dayCols.reverse();
+
+      totalCells += Math.max(0, (aoa.length - headerRowIdx - 1) * dayCols.length);
+
+      for (let i = headerRowIdx + 1; i < aoa.length; i++) {
+        const row = aoa[i] || [];
+        if (row.every(v => v === undefined || v === null || String(v).trim() === '')) continue;
+        const name = String(row[0] ?? '').trim();
+        const autoId = String(row[1] ?? '').trim();
+        if (!name && !autoId) continue;
+        const emp = employees.find(x => (autoId && x.autoId === autoId) || (!autoId && x.name === name));
+        if (!emp) { failed++; errors.push(`${sheetName} Row ${i + 1}: employee not found (${autoId || name})`); continue; }
+
+        for (const c of dayCols) {
+          processed++;
+          setAttImport(p => ({ ...p, current: processed, status: `${sheetName}: ${emp.name} day ${header[c]}` }));
+          const cell = String(row[c] ?? '').trim().toUpperCase();
+          if (!cell || cell === 'H' || cell === '-') { continue; }
+          const status = statusMap[cell];
+          if (!status) { failed++; errors.push(`${emp.name}: invalid value "${cell}"`); continue; }
+          const day = parseInt(String(header[c]), 10);
+          const date = `${monthKey}-${String(day).padStart(2, '0')}`;
+          try {
+            await saveAttendance({ personId: emp.autoId, personName: emp.name, personType: 'employee', date, status, role: emp.role });
+            success++;
+          } catch (err) { failed++; errors.push(`${emp.name} ${date}: ${(err as any)?.message || err}`); }
+          setAttImport(p => ({ ...p, success, failed }));
+        }
+      }
+    }
+
+    setAttImport(p => ({ ...p, status: 'Complete!', active: false }));
+    await loadData();
+    if (failed === 0) {
+      showNotification(`Imported ${success} attendance record(s) across ${sheets.length} month(s)`, 'success');
+    } else {
+      showNotification(`Imported ${success} records, ${failed} failed across ${sheets.length} month(s).`, 'error');
+      console.log('Monthly grid import errors:', errors);
+    }
+    setTimeout(() => setAttImport({ active: false, current: 0, total: 0, status: '', success: 0, failed: 0 }), 2500);
+  };
+
   // ===== Monthly Attendance PDF (Grid Format - Landscape) =====
   const exportMonthlyGridPDF = () => {
     const { currentMonth, daysInMonth, monthName } = getMonthInfo();
@@ -845,6 +927,14 @@ export const AttendanceSection: React.FC<AttendanceProps> = ({
         const data = new Uint8Array(evt.target?.result as ArrayBuffer);
         const wb = XLSX.read(data, { type: 'array' });
         const sheet = wb.Sheets[wb.SheetNames[0]];
+        const aoa: any[][] = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        const nonEmptyRows = aoa.filter(r => r && r.some(v => v !== undefined && v !== null && String(v).trim() !== ''));
+        if (nonEmptyRows.length > 0 && /ATTENDANCE/i.test(String(nonEmptyRows[0]?.[0] ?? ''))) {
+          setAttImport({ active: true, current: 0, total: 1, status: 'Reading monthly grid...', success: 0, failed: 0 });
+          await importMonthlyGridAttendance(wb);
+          setAttImport({ active: false, current: 0, total: 0, status: '', success: 0, failed: 0 });
+          return;
+        }
         const json: any[] = XLSX.utils.sheet_to_json(sheet, { defval: '' });
         const rows = json.filter(r => Object.values(r).some(v => String(v).trim() !== ''));
         if (rows.length === 0) { showNotification('No data found in file', 'error'); return; }

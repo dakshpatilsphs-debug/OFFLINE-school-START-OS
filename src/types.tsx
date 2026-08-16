@@ -17,6 +17,9 @@ export interface Student {
   refundAmount?: number;
   refundDescription?: string;
   refundDate?: string;
+
+  emiEnabled?: boolean;
+  emiMonths?: number;
 }
 
 export interface Fee {
@@ -33,6 +36,10 @@ export interface Fee {
   paymentAmount?: number;
   balanceAmount?: number;
   secondaryAutoId?: string;
+
+  emiMonth?: number;
+  emiTotalMonths?: number;
+  emiInstallmentAmount?: number;
 }
 export interface Expense {
   id?: string; autoId: string; category: string; amount: number; description: string;

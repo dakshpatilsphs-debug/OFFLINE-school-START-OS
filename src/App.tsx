@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   FiUsers, FiUser, FiDollarSign, FiTrendingDown, FiBarChart2, FiPlus, FiEdit2,
   FiTrash2, FiDownload, FiUpload, FiFileText, FiX, FiCheck, FiAlertCircle,
@@ -120,7 +121,7 @@ const App: React.FC = () => {
     return defaults;
   });
 
-  const [studentForm, setStudentForm] = useState<Student>({ autoId: 'STU-AUTO', name: '', rollNumber: '', class: '', parentName: '', parentPhone: '', email: '', address: '', dateOfBirth: '', gender: 'MALE', admissionDate: '', status: 'ACTIVE', package: 'Basic', feeAmount: 16000, submittedDocuments: [] });
+  const [studentForm, setStudentForm] = useState<Student>({ autoId: 'STU-AUTO', name: '', rollNumber: '', class: '', parentName: '', parentPhone: '', email: '', address: '', dateOfBirth: '', gender: 'MALE', admissionDate: '', status: 'ACTIVE', package: 'Basic', feeAmount: 16000, submittedDocuments: [], emiEnabled: false, emiMonths: 11 });
   const [classes, setClasses] = useState<string[]>(() => { const s = localStorage.getItem('schoolClasses'); return s ? JSON.parse(s) : ['NUR.', 'JR.KG', 'SR.KG', '1 ST',"2 ND","3 RD","4 TH",]; });
   const [documentOptions, setDocumentOptions] = useState<string[]>(() => { const s = localStorage.getItem('schoolDocumentOptions'); return s ? JSON.parse(s) : ['Birth Certificate', 'Aadhaar Card', 'XEROX BIRTH CERTIFICATE', 'PHOTO', 'PARENT Photo', 'Parent ID Proof','LEAVING CERTIFICATE','ADDMISSION FORM']; });
   const [showDocumentMgmt, setShowDocumentMgmt] = useState(false);
@@ -153,7 +154,7 @@ const App: React.FC = () => {
   const [deductPopoverEmpId, setDeductPopoverEmpId] = useState('');
   const [deductMonth, setDeductMonth] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   const [deductAmount, setDeductAmount] = useState('');
-  const [uiTheme, setUiTheme] = useState<'blackblue' | 'wrb'>(() => (localStorage.getItem('uiTheme') === 'wrb' ? 'wrb' : 'blackblue'));
+  const [uiTheme, setUiTheme] = useState<'blackblue' | 'wrb' | 'neu'>(() => { const t = localStorage.getItem('uiTheme'); return t === 'wrb' || t === 'neu' ? t : 'neu'; });
   const [summaryYear, setSummaryYear] = useState<number>(new Date().getFullYear());
   const [reportFees, setReportFees] = useState<Fee[]>([]);
   const [reportExpenses, setReportExpenses] = useState<Expense[]>([]);
@@ -169,6 +170,7 @@ const App: React.FC = () => {
   const [forceFeeForm, setForceFeeForm] = useState(false);
 
   const [expenseForm, setExpenseForm] = useState<Expense>({ autoId: generateAutoId('E'), category: 'Salaries', amount: 0, description: '', date: '', paidTo: '', employeeId: '', status: 'pending', billUrl: '', salaryMonth: '' });
+  const [expenseCategoryFilter, setExpenseCategoryFilter] = useState('');
   const [employeeForm, setEmployeeForm] = useState<Employee>({ autoId: generateAutoId('M'), name: '', role: 'TEACHER', phone: '', email: '', address: '', salary: 0, joinDate: '', status: 'ACTIVE', department: '', bankAccount: '', panTaxId: '', salaryAutoRefresh: false, salaryRefreshDay: 1, inactiveDate: '', otherDeduction: 0 } as any);
   const [equipmentForm, setEquipmentForm] = useState<Equipment>({ autoId: generateAutoId('Q'), name: '', category: 'Furniture', assignedToType: 'school', assignedToId: '', assignedToName: 'School', quantity: 1, condition: 'Good', purchaseDate: '', value: 0, status: 'Pending', notes: '' });
   const [equipmentPersonTypeFilter, setEquipmentPersonTypeFilter] = useState<'all' | 'student' | 'teacher'>('all');
@@ -552,7 +554,7 @@ const App: React.FC = () => {
           autoTable(doc, {
             head: [['ID', 'Student Name', 'Roll', 'Package', 'Fee', 'Paid', 'Pending', 'Balance', 'Status']],
             body: cd.cActive.map(s => {
-              const sf = cd.classFees.filter(f => f.studentId === s.autoId || (s.secondaryAutoId && f.secondaryAutoId === s.secondaryAutoId));
+              const sf = cd.classFees.filter(f => feeMatchesStudent(f, s));
               const paid = sf.filter(f => f.status === 'paid').reduce((sum, f) => sum + f.amount, 0);
               const pend = sf.filter(f => f.status === 'pending').reduce((sum, f) => sum + f.amount, 0);
               const bal = (s.feeAmount || 0) - paid;
@@ -666,11 +668,16 @@ const App: React.FC = () => {
     return 'pending';
   };
 
+  const feeMatchesStudent = (f: Fee, student: Student) =>
+    f.studentId === student.autoId ||
+    (student.secondaryAutoId && f.secondaryAutoId === student.secondaryAutoId) ||
+    (!!f.studentName && !!student.name && f.studentName.trim().toLowerCase() === student.name.trim().toLowerCase());
+
   const getStudentPaymentInfo = (student: Student) => {
     // Package/target must ALWAYS come from the fee assigned in Student Add/Edit.
     // Fee records only represent collected payment entries. Discount is treated as waived amount
     // only when the fee record is marked paid, so discounted full-payment can still be 100% complete.
-    const sf = fees.filter(f => f.studentId === student.autoId || (student.secondaryAutoId && f.secondaryAutoId === student.secondaryAutoId));
+    const sf = fees.filter(f => feeMatchesStudent(f, student));
     const totalPackage = student.feeAmount || 0;
     const paidFees = sf.filter(f => getEffectiveFeeStatus(f) === 'paid');
     const overdueFees = sf.filter(f => getEffectiveFeeStatus(f) === 'overdue');
@@ -761,6 +768,8 @@ const App: React.FC = () => {
       package: 'Basic',
       feeAmount: 16000,
       submittedDocuments: [],
+      emiEnabled: false,
+      emiMonths: 11,
     });
   };
 
@@ -855,7 +864,10 @@ const App: React.FC = () => {
         const discountValue = (prev as any).discountValue || 0;
         const applyDiscount = Boolean((prev as any).applyDiscount);
         const calculated = calculateFeeDiscountForForm(originalAmount, discountType, discountValue, applyDiscount);
-        return { ...prev, studentId: s.autoId, studentName: s.name, secondaryAutoId: s.secondaryAutoId || '', applyDiscount, ...calculated, payableAmount: calculated.amount, paymentAmount: calculated.amount, balanceAmount: 0 } as any;
+        const emiEnabled = Boolean((s as any).emiEnabled);
+        const emiTotalMonths = emiEnabled ? Math.min(Math.max(Number((s as any).emiMonths || 11), 1), 11) : 0;
+        const installment = emiEnabled ? Math.ceil(originalAmount / emiTotalMonths) : calculated.amount;
+        return { ...prev, studentId: s.autoId, studentName: s.name, secondaryAutoId: s.secondaryAutoId || '', applyDiscount, ...calculated, payableAmount: calculated.amount, paymentAmount: emiEnabled ? installment : calculated.amount, balanceAmount: emiEnabled ? Math.max(calculated.amount - installment, 0) : 0, emiEnabled, emiTotalMonths: emiEnabled ? emiTotalMonths : undefined, emiInstallmentAmount: emiEnabled ? installment : undefined, emiMonth: 1, description: emiEnabled ? `EMI 1/${emiTotalMonths}` : prev.description } as any;
       });
       setSelectedStudentForFee(id);
       setFeeClassFilter(s.class || '');
@@ -891,9 +903,13 @@ const App: React.FC = () => {
       const applyDiscount = Boolean(final.applyDiscount);
       const calculated = calculateFeeDiscountForForm(originalAmount, discountType, discountValue, applyDiscount);
       const payableAmount = calculated.amount;
-      const paymentAmount = Math.min(Math.max(Number(final.paymentAmount ?? final.amount ?? payableAmount), 0), payableAmount);
+      const emiEnabled = Boolean((selectedStudent as any)?.emiEnabled);
+      const emiTotalMonths = emiEnabled ? Math.min(Math.max(Number((selectedStudent as any)?.emiMonths || Number(final.emiTotalMonths) || 11), 1), 11) : 0;
+      const paymentAmount = emiEnabled
+        ? Math.min(Math.max(Number(final.paymentAmount ?? final.emiInstallmentAmount ?? payableAmount), 0), payableAmount)
+        : Math.min(Math.max(Number(final.paymentAmount ?? final.amount ?? payableAmount), 0), payableAmount);
       const balanceAmount = Math.max(payableAmount - paymentAmount, 0);
-      final = { ...final, discountType, discountValue, applyDiscount, ...calculated, originalAmount, payableAmount, paymentAmount, amount: paymentAmount, balanceAmount, status: paymentAmount > 0 ? 'paid' : final.status, secondaryAutoId: selectedStudent?.secondaryAutoId || feeForm.secondaryAutoId || '' };
+      final = { ...final, discountType, discountValue, applyDiscount, ...calculated, originalAmount, payableAmount, paymentAmount, amount: paymentAmount, balanceAmount, status: paymentAmount > 0 ? 'paid' : final.status, secondaryAutoId: selectedStudent?.secondaryAutoId || feeForm.secondaryAutoId || '', emiEnabled, emiTotalMonths: emiEnabled ? emiTotalMonths : undefined };
 
       if (modalType === 'edit' && currentRecord?.id) await updateFee(currentRecord.id, final);
       else { const seq = await getNextSequentialId('fees'); final.autoId = 'FEE-' + String(seq).padStart(3, '0'); await addFee(final); }
@@ -2687,7 +2703,7 @@ const App: React.FC = () => {
     doc.text('FEES COLLECTED BY STUDENT', ML + 2, y + 3);
     y += 9;
 
-    const paidStudents = activeStudents.filter(s => paidFees.some(f => f.studentId === s.autoId || (s.secondaryAutoId && f.secondaryAutoId === s.secondaryAutoId)));
+    const paidStudents = activeStudents.filter(s => paidFees.some(f => feeMatchesStudent(f, s)));
     const allClasses = [...new Set(paidStudents.filter(s => s.class).map(s => s.class))].sort();
     const rowH = 6.5;
 
@@ -2724,7 +2740,7 @@ const App: React.FC = () => {
       doc.setFontSize(7); doc.setFont('helvetica', 'normal');
       clsStudents.forEach((st, si) => {
         needPage(rowH + 2);
-        const stPaid = clsPaidFees.filter(f => f.studentId === st.autoId || (st.secondaryAutoId && f.secondaryAutoId === st.secondaryAutoId)).reduce((s, f) => s + (f.amount || 0), 0);
+        const stPaid = clsPaidFees.filter(f => feeMatchesStudent(f, st)).reduce((s, f) => s + (f.amount || 0), 0);
         if (si % 2 === 0) { doc.setFillColor(252, 252, 252); doc.rect(ML, y, CW, rowH, 'F'); }
         doc.setTextColor(...sText);
         doc.text(st.name, ML + 2, y + 4.5);
@@ -2873,7 +2889,7 @@ const App: React.FC = () => {
 
     activeStudents.forEach((student, idx) => {
       if (idx > 0) doc.addPage();
-      const studentFees = fees.filter(f => f.studentId === student.autoId || (student.secondaryAutoId && f.secondaryAutoId === student.secondaryAutoId));
+      const studentFees = fees.filter(f => feeMatchesStudent(f, student));
       const info = getStudentPaymentInfo(student);
 
       // ── School Header ──
@@ -3390,7 +3406,7 @@ const App: React.FC = () => {
     setBillFile(null);
 
     if (type === 'student') {
-      setStudentForm(mergeForm({ autoId: '', name: '', rollNumber: '', class: '', parentName: '', parentPhone: '', email: '', address: '', dateOfBirth: '', gender: 'MALE', admissionDate: '', status: 'ACTIVE', package: '', feeAmount: 0, submittedDocuments: [] as string[] }, record));
+      setStudentForm(mergeForm({ autoId: '', name: '', rollNumber: '', class: '', parentName: '', parentPhone: '', email: '', address: '', dateOfBirth: '', gender: 'MALE', admissionDate: '', status: 'ACTIVE', package: '', feeAmount: 0, submittedDocuments: [] as string[], emiEnabled: false, emiMonths: 11 }, record));
       setIsCustomPackage(record.package === 'Custom');
     }
 
@@ -3844,7 +3860,8 @@ const App: React.FC = () => {
     const studentFees = fees.filter(f =>
       f.studentId === student.autoId ||
       (student.autoId.startsWith('D-') && f.studentId === student.autoId.slice(2)) ||
-      (student.secondaryAutoId && f.secondaryAutoId === student.secondaryAutoId)
+      (student.secondaryAutoId && f.secondaryAutoId === student.secondaryAutoId) ||
+      feeMatchesStudent(f, student)
     );
     const totalPaid = studentFees.filter(f => getEffectiveFeeStatus(f) === 'paid').reduce((s, f) => s + (f.amount || 0), 0);
 
@@ -4043,19 +4060,28 @@ const App: React.FC = () => {
               if (!record.name) { failed++; errors.push(`Row ${i + 1}: Missing name`); setImportProgress(p => ({ ...p, failed })); continue; }
               await addStudent(record);
             } else if (collectionName === 'fees') {
+              const rawStudentId = safeStr(row, 'Student Auto ID', 'Student ID');
+              const rawSecondaryId = safeStr(row, 'Secondary ID', 'Secondary Auto ID');
+              const rawStudentName = safeStr(row, 'Student Name', 'Name');
+              // Resolve the imported fee to a REAL student so "Fees by Student" can match it.
+              const matchedStudent =
+                students.find(s => s.autoId === rawStudentId) ||
+                students.find(s => s.secondaryAutoId === rawSecondaryId || s.secondaryAutoId === rawStudentId) ||
+                students.find(s => s.name.toUpperCase() === rawStudentName.toUpperCase());
               record = cleanRecord({
                 autoId: safeStr(row, 'Auto ID') || ('FEE-' + String(seq).padStart(3, '0')),
-                studentId: safeStr(row, 'Student Auto ID', 'Student ID', 'Auto ID'),
-                studentName: safeStr(row, 'Student Name', 'Name'),
+                studentId: matchedStudent?.autoId || rawStudentId,
+                studentName: matchedStudent?.name || rawStudentName,
+                secondaryAutoId: matchedStudent?.secondaryAutoId || (matchedStudent ? generateSecondaryStudentId(matchedStudent.name, matchedStudent.class, matchedStudent.rollNumber) : rawSecondaryId),
                 amount: safeNum(row, 'Amount', 'Amount (Rs)', 'Fee Amount'),
                 type: safeStr(row, 'Fee Type', 'Type') || 'Tuition Fee',
                 dueDate: safeStr(row, 'Due Date'),
                 paidDate: safeStr(row, 'Paid Date'),
                 status: safeStr(row, 'Status').toLowerCase() || 'pending',
                 description: safeStr(row, 'Description'),
-                secondaryAutoId: safeStr(row, 'Secondary ID'),
               });
               if (!record.studentId && !record.studentName) { failed++; errors.push(`Row ${i + 1}: Missing student`); setImportProgress(p => ({ ...p, failed })); continue; }
+              if (!matchedStudent && record.studentName) { failed++; errors.push(`Row ${i + 1}: Student not found (${rawStudentId || rawStudentName})`); setImportProgress(p => ({ ...p, failed })); continue; }
               await addFee(record);
             } else if (collectionName === 'expenses') {
               record = cleanRecord({
@@ -4211,26 +4237,42 @@ const App: React.FC = () => {
     { name: 'Lost', value: equipments.filter(eq => eq.condition === 'Lost').length },
   ].filter(item => item.value > 0);
 
-  const navItems = [
-    { id: 'dashboard', icon: FiBarChart2, label: 'Dashboard' },
-    { id: 'students', icon: FiUsers, label: 'Students', children: [
-      { id: 'studentadd', icon: FiPlus, label: 'Student Add' },
-      { id: 'studentlist', icon: FiUsers, label: 'Student List' },
-      { id: 'deactivatestudent', icon: FiAlertTriangle, label: 'Deactivate Student' },
-      { id: 'studentedit', icon: FiEdit2, label: 'Student Documents' },
-    ] },
-    { id: 'fees', icon: FiDollarSign, label: 'Fees & Billing' },
-    { id: 'feesbystudent', icon: FiUsers, label: 'Fees by Student' },
-    { id: 'attendance', icon: FiCheck, label: 'Attendance' },
-    { id: 'employees', icon: FiBriefcase, label: 'Employees' },
-    { id: 'equipments', icon: FiGrid, label: 'Equipments' },
-    { id: 'expenses', icon: FiTrendingDown, label: 'Expenses' },
-    { id: 'schedule', icon: FiCalendar, label: 'Schedule' },
-    { id: 'reports', icon: FiPieChart, label: 'Reports' },
-    { id: 'correction', icon: FiEdit2, label: 'Correction' },
-    { id: 'import', icon: FiUpload, label: 'Import' },
-    { id: 'ai', icon: FiCpu, label: 'AI Assistant' },
+  const navGroups = [
+    {
+      id: 'master', label: 'Master', icon: FiGrid,
+      items: [
+        { id: 'studentadd', icon: FiPlus, label: 'Student Add' },
+        { id: 'studentlist', icon: FiUsers, label: 'Student List' },
+        { id: 'deactivatestudent', icon: FiAlertTriangle, label: 'Deactivate Student' },
+        { id: 'studentedit', icon: FiEdit2, label: 'Student Documents' },
+        { id: 'employees', icon: FiBriefcase, label: 'Employees' },
+        { id: 'equipments', icon: FiGrid, label: 'Equipments' },
+        { id: 'schedule', icon: FiCalendar, label: 'Schedule' },
+        { id: 'correction', icon: FiEdit2, label: 'Correction' },
+        { id: 'import', icon: FiUpload, label: 'Import' },
+        { id: 'ai', icon: FiCpu, label: 'AI Assistant' },
+      ],
+    },
+    {
+      id: 'transactions', label: 'Transactions', icon: FiDollarSign,
+      items: [
+        { id: 'fees', icon: FiDollarSign, label: 'Fees & Billing' },
+        { id: 'feesbystudent', icon: FiUsers, label: 'Fees by Student' },
+        { id: 'expenses', icon: FiTrendingDown, label: 'Expenses' },
+      ],
+    },
+    {
+      id: 'attendance', label: 'Attendance', icon: FiCheck,
+      items: [{ id: 'attendance', icon: FiCheck, label: 'Attendance' }],
+    },
+    {
+      id: 'reports', label: 'Reports', icon: FiPieChart,
+      items: [{ id: 'reports', icon: FiPieChart, label: 'Reports' }],
+    },
   ];
+  const isNavItemActive = (id: string) => activeTab === id;
+  const navGroupFor = (tab: string) => navGroups.find(g => g.items.some(i => i.id === tab));
+  const activeGroup = navGroupFor(activeTab);
   const modalTitle = showClassMgmt ? 'Manage Classes' : showPackageMgmt ? 'Manage Packages' : showDocumentMgmt ? 'Manage Submitted Documents' : showSettings ? 'School Settings' : ['studentadd', 'studentlist', 'deactivatestudent'].includes(activeTab) ? 'Student Management' : activeTab === 'fees' ? 'Fee Management' : activeTab === 'expenses' ? 'Expense Management' : activeTab === 'equipments' ? 'Equipment Management' : 'Employee Management';
 
   const searchBtn = "flex items-center gap-2 bg-[#1E1E1E] border border-gray-800 px-5 py-3 rounded-xl transition-all";
@@ -4343,55 +4385,57 @@ const App: React.FC = () => {
 
       {showModal && activeTab !== 'equipments' && <AppModals modalTitle={modalTitle} onClose={closeModal} showClassMgmt={showClassMgmt} showPackageMgmt={showPackageMgmt} showSettings={showSettings} showOfferLetterSettings={showOfferLetterSettings} setShowClassMgmt={setShowClassMgmt} setShowPackageMgmt={setShowPackageMgmt} setShowSettings={setShowSettings} setShowOfferLetterSettings={setShowOfferLetterSettings} setShowModal={(v) => { if (v) setShowModal(true); else closeModal(); }} activeTab={activeTab} forceFeeForm={forceFeeForm} modalType={modalType} billFile={billFile} uploading={uploading} handleBillUpload={handleBillUpload} previewBill={previewBill} studentForm={studentForm} setStudentForm={setStudentForm} classes={classes} packages={packages} isCustomPackage={isCustomPackage} customPackageAmount={customPackageAmount} setCustomPackageAmount={setCustomPackageAmount} handleAutoCaps={handleAutoCaps} handlePackageChange={handlePackageChange} handleSaveStudent={handleSaveStudent} newClassName={newClassName} setNewClassName={setNewClassName} handleAddClass={handleAddClass} handleRemoveClass={handleRemoveClass} newPackageName={newPackageName} setNewPackageName={setNewPackageName} newPackageAmount={newPackageAmount} setNewPackageAmount={setNewPackageAmount} handleAddPackage={handleAddPackage} handleRemovePackage={handleRemovePackage} feeForm={feeForm} setFeeForm={setFeeForm} students={students} selectedStudentForFee={selectedStudentForFee} feeClassFilter={feeClassFilter} setFeeClassFilter={setFeeClassFilter} setSelectedStudentForFee={setSelectedStudentForFee} handleStudentSelection={handleStudentSelection} handleSaveFee={handleSaveFee} expenseForm={expenseForm} setExpenseForm={setExpenseForm} employees={employees} handleEmployeeSelectionForExpense={handleEmployeeSelectionForExpense} handleSaveExpense={handleSaveExpense} employeeForm={employeeForm} setEmployeeForm={setEmployeeForm} handleSaveEmployee={handleSaveEmployee} showDocumentMgmt={showDocumentMgmt} setShowDocumentMgmt={setShowDocumentMgmt} documentOptions={documentOptions} newDocumentName={newDocumentName} setNewDocumentName={setNewDocumentName} handleAddDocumentOption={handleAddDocumentOption} handleRemoveDocumentOption={handleRemoveDocumentOption} schoolSettings={schoolSettings} setSchoolSettings={setSchoolSettings} />}
 
-      <div className="fixed left-0 top-0 h-full w-72 bg-[#1E1E1E] border-r border-gray-800 p-6 flex flex-col z-40">
-        <div className="text-2xl font-bold bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent mb-8 flex items-center gap-3 shrink-0">
+      <div className="fixed top-0 left-0 right-0 h-16 bg-[#1E1E1E] border-b border-gray-800 px-6 flex items-center gap-6 z-40">
+        <div className="text-xl font-bold bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent flex items-center gap-3 shrink-0">
           <div className="p-2 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-xl shadow-lg shadow-cyan-500/30"><SchoolLogo /></div><span>School OS</span>
         </div>
-        <nav className="space-y-3 flex-1 overflow-y-auto custom-scrollbar pr-1">
-          {navItems.map(item => {
-            if (item.children) {
-              const folderActive = (item.children as any[]).some(c => activeTab === c.id);
-              return (
-                <div key={item.id}>
-                  <button onClick={() => setExpandedFolders(prev => ({ ...prev, [item.id]: !prev[item.id] }))} className={`w-full flex items-center gap-4 px-5 py-4 rounded-xl transition-all duration-300 group ${folderActive ? 'bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-500/50' : 'hover:bg-gray-800 border border-transparent'}`}>
-                    <item.icon className={`${folderActive ? 'text-cyan-400' : 'text-gray-400 group-hover:text-cyan-400'} transition-colors`} size={20} />
-                    <span className={`${folderActive ? 'text-white font-semibold' : 'text-gray-400 group-hover:text-white'} transition-colors`}>{item.label}</span>
-                    {expandedFolders[item.id] ? <FiChevronUp className="ml-auto text-gray-500 transition-transform" size={16} /> : <FiChevronDown className="ml-auto text-gray-500 transition-transform" size={16} />}
-                  </button>
-                  {expandedFolders[item.id] && (
-                    <div className="mt-1 space-y-1 pl-4">
-                      {(item.children as any[]).map(child => (
-                        <button key={child.id} onClick={() => setActiveTab(child.id as Tab)} className={`w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 group ${activeTab === child.id ? 'bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-500/50' : 'hover:bg-gray-800 border border-transparent'}`}>
-                          <child.icon className={`${activeTab === child.id ? 'text-cyan-400' : 'text-gray-400 group-hover:text-cyan-400'} transition-colors`} size={16} />
-                          <span className={`text-sm ${activeTab === child.id ? 'text-white font-semibold' : 'text-gray-400 group-hover:text-white'} transition-colors`}>{child.label}</span>
-                          {activeTab === child.id && <div className="ml-auto w-1.5 h-1.5 bg-cyan-400 rounded-full shadow-lg shadow-cyan-400/50" />}
+        <div className="flex items-center gap-3">
+          <button onClick={() => setActiveTab('dashboard')} className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all duration-300 ${activeTab === 'dashboard' ? 'bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-500/50 text-white' : 'border border-transparent hover:bg-gray-800 text-gray-400 hover:text-white'}`}><FiBarChart2 size={18} />Dashboard</button>
+          {navGroups.map(group => {
+            const groupActive = navGroupFor(activeTab)?.id === group.id;
+            const open = Boolean(expandedFolders[group.id]);
+            return (
+              <div key={group.id} className="relative">
+                <button onClick={() => setExpandedFolders(prev => ({ ...prev, [group.id]: !prev[group.id] }))} className={`flex items-center gap-2 px-4 py-2 rounded-xl transition-all duration-300 ${groupActive ? 'bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-500/50 text-white' : 'border border-transparent hover:bg-gray-800 text-gray-400 hover:text-white'}`}>
+                  <group.icon size={18} /><span className="font-semibold text-sm">{group.label}</span>
+                  {open ? <FiChevronUp className="text-gray-500" size={14} /> : <FiChevronDown className="text-gray-500" size={14} />}
+                </button>
+                <AnimatePresence>
+                  {open && (
+                    <motion.div
+                      initial={{ opacity: 0, y: -8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -8 }}
+                      transition={{ duration: 0.15 }}
+                      className="absolute left-0 top-full mt-2 w-56 bg-[#1E1E1E] border border-gray-800 rounded-2xl p-2 shadow-2xl z-50"
+                    >
+                      {group.items.map(item => (
+                        <button key={item.id} onClick={() => { setActiveTab(item.id as Tab); setExpandedFolders(prev => ({ ...prev, [group.id]: false })); }} className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all duration-200 ${isNavItemActive(item.id) ? 'bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-500/50' : 'hover:bg-gray-800 border border-transparent'}`}>
+                          <item.icon className={`${isNavItemActive(item.id) ? 'text-cyan-400' : 'text-gray-400'} transition-colors`} size={16} />
+                          <span className={`text-sm ${isNavItemActive(item.id) ? 'text-white font-semibold' : 'text-gray-400'} transition-colors`}>{item.label}</span>
+                          {isNavItemActive(item.id) && <div className="ml-auto w-1.5 h-1.5 bg-cyan-400 rounded-full shadow-lg shadow-cyan-400/50" />}
                         </button>
                       ))}
-                    </div>
+                    </motion.div>
                   )}
-                </div>
-              );
-            }
-            return (
-              <button key={item.id} onClick={() => setActiveTab(item.id as Tab)} className={`w-full flex items-center gap-4 px-5 py-4 rounded-xl transition-all duration-300 group ${activeTab === item.id ? 'bg-gradient-to-r from-cyan-500/20 to-blue-500/20 border border-cyan-500/50' : 'hover:bg-gray-800 border border-transparent'}`}>
-                <item.icon className={`${activeTab === item.id ? 'text-cyan-400' : 'text-gray-400 group-hover:text-cyan-400'} transition-colors`} size={20} />
-                <span className={`${activeTab === item.id ? 'text-white font-semibold' : 'text-gray-400 group-hover:text-white'} transition-colors`}>{item.label}</span>
-                {activeTab === item.id && <div className="ml-auto w-1.5 h-1.5 bg-cyan-400 rounded-full shadow-lg shadow-cyan-400/50" />}
-              </button>
+                </AnimatePresence>
+              </div>
             );
           })}
-        </nav>
-        <div className="pt-6 border-t border-gray-800 mt-4 shrink-0"><div className="flex items-center gap-3 px-4 py-3 bg-gray-800/50 rounded-xl"><div className="w-10 h-10 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-full flex items-center justify-center font-bold">A</div><div><p className="text-sm font-semibold">Admin</p><p className="text-xs text-gray-400">Super User</p></div></div></div>
+        </div>
+        <div className="ml-auto flex items-center gap-3 shrink-0"><div className="flex items-center gap-3 px-3 py-1.5 bg-gray-800/50 rounded-xl"><div className="w-8 h-8 bg-gradient-to-r from-cyan-500 to-blue-500 rounded-full flex items-center justify-center font-bold text-sm">A</div><div><p className="text-xs font-semibold leading-tight">Admin</p><p className="text-[10px] text-gray-400 leading-tight">Super User</p></div></div></div>
       </div>
 
-      <div className="ml-72 p-8">
+      <div className="pt-24 p-8">
         <div className="flex flex-col md:flex-row justify-between md:items-center mb-10 gap-4">
           <div>
-            <h1 className="text-4xl font-bold bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent capitalize">{activeTab === 'feesbystudent' ? 'Fees by Student' : activeTab === 'schedule' ? 'Schedule / Timetable' : activeTab === 'correction' ? 'Correction / Re-sequence' : activeTab === 'studentedit' ? 'Student Document Edit' : activeTab === 'ai' ? 'AI Assistant' : activeTab === 'import' ? 'Import' : activeTab === 'studentadd' ? 'Student Add' : activeTab === 'studentlist' ? 'Student List' : activeTab === 'deactivatestudent' ? 'Deactivate Student' : activeTab}</h1>
-            <p className="text-gray-400 mt-2 flex items-center gap-2"><FiCalendar size={14} />{new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+            <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} key={`${activeTab}-title`}>
+              <h1 className="text-4xl font-bold bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent capitalize">{activeTab === 'feesbystudent' ? 'Fees by Student' : activeTab === 'schedule' ? 'Schedule / Timetable' : activeTab === 'correction' ? 'Correction / Re-sequence' : activeTab === 'studentedit' ? 'Student Document Edit' : activeTab === 'ai' ? 'AI Assistant' : activeTab === 'import' ? 'Import' : activeTab === 'studentadd' ? 'Student Add' : activeTab === 'studentlist' ? 'Student List' : activeTab === 'deactivatestudent' ? 'Deactivate Student' : activeTab}</h1>
+              <p className="text-gray-400 mt-2 flex items-center gap-2"><FiCalendar size={14} />{new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+            </motion.div>
           </div>
           <div className="flex items-center gap-4">
-            <button onClick={() => setUiTheme(uiTheme === 'blackblue' ? 'wrb' : 'blackblue')} className="flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 px-4 py-2 rounded-xl transition-all text-white font-semibold shadow-lg shadow-cyan-500/20" title="Switch UI colour theme">{uiTheme === 'blackblue' ? <FiSun size={18} /> : <FiMoon size={18} />}{uiTheme === 'blackblue' ? 'White Red Blue' : 'Black Blue'}</button>
+            <button onClick={() => setUiTheme(uiTheme === 'blackblue' ? 'wrb' : uiTheme === 'wrb' ? 'neu' : 'blackblue')} className="flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 px-4 py-2 rounded-xl transition-all text-white font-semibold shadow-lg shadow-cyan-500/20" title="Switch UI theme">{uiTheme === 'blackblue' ? <FiMoon size={18} /> : uiTheme === 'wrb' ? <FiSun size={18} /> : <FiGrid size={18} />}{uiTheme === 'blackblue' ? 'Black Blue' : uiTheme === 'wrb' ? 'White Red Blue' : 'Soft UI'}</button>
             <button onClick={handleRefresh} disabled={refreshing} className="p-3 bg-[#1E1E1E] border border-gray-800 rounded-xl hover:border-cyan-500/50 transition-all disabled:opacity-50" title="Refresh"><FiRefreshCw size={20} className={refreshing ? 'animate-spin' : ''} /></button>
             <button onClick={exportFullReportPDF} className="flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 px-4 py-2 rounded-xl transition-all text-white font-semibold shadow-lg shadow-cyan-500/20" title="Export complete report"><FiFileText size={18} />Full Report</button>
             {!isReadOnly && (
@@ -4402,6 +4446,9 @@ const App: React.FC = () => {
         </div>
 
         {!['studentadd', 'studentlist', 'deactivatestudent', 'feesbystudent', 'employees', 'equipments', 'attendance', 'reports', 'schedule', 'studentedit', 'ai', 'import'].includes(activeTab) && <div className="flex gap-2 mb-8 flex-wrap">{['week', 'month', 'quarter', 'year', 'all'].map(r => <button key={r} onClick={() => setTimeRange(r)} className={`px-5 py-2 rounded-xl border transition-all capitalize ${timeRange === r ? 'bg-cyan-500/20 border-cyan-500 text-cyan-400' : 'bg-[#1E1E1E] border-gray-800 text-gray-400 hover:border-cyan-500/50'}`}>{r}</button>)}</div>}
+
+        <AnimatePresence mode="wait">
+        <motion.div key={activeTab} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }} transition={{ duration: 0.25, ease: 'easeOut' }}>
 
         {/* ===== Attendance ===== */}
         {activeTab === 'attendance' && (
@@ -4427,10 +4474,10 @@ const App: React.FC = () => {
           <div className="space-y-8">
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
               {[{ label: 'Total Students', value: stats.totalStudents, icon: FiUsers, color: 'cyan' }, { label: 'Active Students', value: stats.activeStudents, icon: FiUsers, color: 'emerald' }, { label: 'Collected Fees', value: `₹${stats.collectedFees.toLocaleString()}`, icon: FiDollarSign, color: 'yellow' }, { label: 'Total Expenses', value: `₹${stats.totalExpenses.toLocaleString()}`, icon: FiTrendDown, color: 'red' }].map((c, i) => (
-                <div key={i} className="bg-[#1E1E1E] p-6 rounded-2xl border border-gray-800 hover:border-cyan-500/30 transition-all">
+                <motion.div key={i} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3, delay: i * 0.08 }} className="bg-[#1E1E1E] p-6 rounded-2xl border border-gray-800 hover:border-cyan-500/30 transition-all">
                   <div className="flex items-center justify-between mb-4"><div className={`p-3 bg-${c.color}-500/20 rounded-xl`}><c.icon size={24} className={`text-${c.color}-400`} /></div><span className="flex items-center gap-1 text-sm text-emerald-400"><FiTrendingUp size={14} />+12%</span></div>
                   <p className="text-gray-400 text-sm">{c.label}</p><p className="text-3xl font-bold mt-1">{c.value}</p>
-                </div>
+                </motion.div>
               ))}
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -4475,7 +4522,7 @@ const App: React.FC = () => {
                     <tr key={s.id} className="border-t border-gray-800 hover:bg-gray-800/30 transition">
                       <td className="px-6 py-4 font-mono text-cyan-400">{s.autoId}</td><td className="px-6 py-4 font-semibold">{s.name}</td><td className="px-6 py-4">{s.rollNumber}</td><td className="px-6 py-4">{s.class}</td>
                       <td className="px-6 py-4 hidden md:table-cell"><span className="px-2 py-1 bg-purple-500/20 text-purple-400 rounded text-xs font-semibold">{s.package}</span></td><td className="px-6 py-4 font-semibold text-yellow-400">₹{(s.feeAmount || 0).toLocaleString()}</td><td className="px-6 py-4 text-gray-400 hidden lg:table-cell">{s.parentName}</td>
-                      <td className="px-6 py-4"><span className={`px-3 py-1 rounded-full text-xs font-semibold ${s.status === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>{s.status}</span></td>
+                      <td className="px-6 py-4"><div className="flex items-center gap-2"><span className={`px-3 py-1 rounded-full text-xs font-semibold ${s.status === 'ACTIVE' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-red-500/20 text-red-400'}`}>{s.status}</span>{Boolean((s as any).emiEnabled) && <span className="px-2 py-1 rounded-full text-xs font-semibold bg-cyan-500/10 border border-cyan-500/40 text-cyan-400" title={`EMI over ${Math.min(Math.max(Number((s as any).emiMonths) || 11, 1), 11)} months`}>EMI {Math.min(Math.max(Number((s as any).emiMonths) || 11, 1), 11)}M</span>}</div></td>
                       <td className="px-6 py-4">{!isReadOnly && <div className="flex gap-2"><button onClick={() => handlePayStudent(s)} className="text-emerald-400 hover:text-emerald-300 p-1 hover:bg-emerald-500/20 rounded" title="Pay Fee"><FiDollarSign size={18} /></button><button onClick={() => exportStudentIDCard(s)} className="text-emerald-400 hover:text-emerald-300 p-1 hover:bg-emerald-500/20 rounded" title="Download ID Card"><FiFileText size={18} /></button><button onClick={() => openEditModal(s, 'student')} className="text-cyan-400 hover:text-cyan-300 p-1 hover:bg-cyan-500/20 rounded" title="Edit Student"><FiEdit2 size={18} /></button><button onClick={() => handleDelete(s.id!, 'student')} className="text-red-400 hover:text-red-300 p-1 hover:bg-red-500/20 rounded" title="Delete Student"><FiTrash2 size={18} /></button></div>}{isReadOnly && <FiEye className="text-gray-600" size={16} />}</td>
                     </tr>
                   ))}
@@ -4671,16 +4718,16 @@ const App: React.FC = () => {
             </div>
             <div className="bg-[#1E1E1E] rounded-2xl border border-gray-800 overflow-hidden"><div className="overflow-x-auto"><table className="w-full min-w-max">
               <thead className="bg-gray-800/50"><tr><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Auto ID</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Student</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Amount</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Type</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Description</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Due Date</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Status</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Bill</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Actions</th></tr></thead>
-              <tbody>{fees.filter(f => { const matchSearch = f.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || f.autoId.toLowerCase().includes(searchTerm.toLowerCase()); if (!matchSearch) return false; if (!studentClassFilter) return true; const student = students.find(s => s.autoId === f.studentId || (s.secondaryAutoId && s.secondaryAutoId === f.secondaryAutoId)); return student?.class === studentClassFilter; }).slice(0, showAllFees ? undefined : 5).map(f => (
+              <tbody>{fees.filter(f => { const matchSearch = f.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || f.autoId.toLowerCase().includes(searchTerm.toLowerCase()); if (!matchSearch) return false; if (!studentClassFilter) return true; const student = students.find(s => feeMatchesStudent(f, s)); return student?.class === studentClassFilter; }).slice(0, showAllFees ? undefined : 5).map(f => (
                   <tr key={f.id} className="border-t border-gray-800 hover:bg-gray-800/30 transition">
-                    <td className="px-6 py-4 font-mono text-cyan-400">{f.autoId}</td><td className="px-6 py-4 font-semibold">{f.studentName}</td><td className="px-6 py-4 font-semibold">₹{f.amount.toLocaleString()}</td><td className="px-6 py-4">{f.type}</td><td className="px-6 py-4 text-gray-400">{f.description || '-'}</td><td className="px-6 py-4 text-gray-400">{f.dueDate || '-'}</td>
+                    <td className="px-6 py-4 font-mono text-cyan-400">{f.autoId}</td><td className="px-6 py-4 font-semibold">{f.studentName}</td><td className="px-6 py-4 font-semibold">₹{f.amount.toLocaleString()}</td><td className="px-6 py-4">{f.type}</td><td className="px-6 py-4 text-gray-400">{Boolean((f as any).emiEnabled) && <span className="mr-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-cyan-500/10 border border-cyan-500/40 text-cyan-400">EMI {(f as any).emiMonth || 1}/{(f as any).emiTotalMonths || '?'}</span>}{f.description || '-'}</td><td className="px-6 py-4 text-gray-400">{f.dueDate || '-'}</td>
                   <td className="px-6 py-4"><span className={`px-3 py-1 rounded-full text-xs font-semibold ${getEffectiveFeeStatus(f) === 'paid' ? 'bg-emerald-500/20 text-emerald-400' : getEffectiveFeeStatus(f) === 'pending' ? 'bg-yellow-500/20 text-yellow-400' : 'bg-red-500/20 text-red-400'}`}>{getEffectiveFeeStatus(f)}</span></td>
                   <td className="px-6 py-4">{f.billUrl && <button onClick={() => previewBill(f.billUrl!)} className="text-cyan-400 hover:text-cyan-300"><FiImage size={18} /></button>}</td>
                   <td className="px-6 py-4">{!isReadOnly && <div className="flex gap-2"><button onClick={() => exportFeeInvoice(f)} className="text-emerald-400 hover:text-emerald-300 p-1 hover:bg-emerald-500/20 rounded" title="Download Invoice"><FiFileText size={18} /></button><button onClick={() => openEditModal(f, 'fee')} className="text-cyan-400 hover:text-cyan-300 p-1 hover:bg-cyan-500/20 rounded"><FiEdit2 size={18} /></button><button onClick={() => handleDelete(f.id!, 'fee')} className="text-red-400 hover:text-red-300 p-1 hover:bg-red-500/20 rounded"><FiTrash2 size={18} /></button></div>}{isReadOnly && <FiEye className="text-gray-600" size={16} />}</td>
                 </tr>
               ))}</tbody>
             </table></div></div>
-            {fees.filter(f => { const matchSearch = f.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || f.autoId.toLowerCase().includes(searchTerm.toLowerCase()); if (!matchSearch) return false; if (!studentClassFilter) return true; const student = students.find(s => s.autoId === f.studentId || (s.secondaryAutoId && s.secondaryAutoId === f.secondaryAutoId)); return student?.class === studentClassFilter; }).length > 5 && <div className="text-center"><p className="text-gray-400 text-sm mb-3">{showAllFees ? 'Showing all' : `Showing 5 of ${fees.filter(f => { const matchSearch = f.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || f.autoId.toLowerCase().includes(searchTerm.toLowerCase()); if (!matchSearch) return false; if (!studentClassFilter) return true; const student = students.find(s => s.autoId === f.studentId || (s.secondaryAutoId && s.secondaryAutoId === f.secondaryAutoId)); return student?.class === studentClassFilter; }).length}`}</p><button onClick={() => setShowAllFees(!showAllFees)} className="px-6 py-2 bg-[#1E1E1E] border border-gray-800 hover:border-cyan-500/50 rounded-xl text-cyan-400">{showAllFees ? 'Show Less' : `View All ${fees.filter(f => { const matchSearch = f.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || f.autoId.toLowerCase().includes(searchTerm.toLowerCase()); if (!matchSearch) return false; if (!studentClassFilter) return true; const student = students.find(s => s.autoId === f.studentId || (s.secondaryAutoId && s.secondaryAutoId === f.secondaryAutoId)); return student?.class === studentClassFilter; }).length}`}</button></div>}
+            {fees.filter(f => { const matchSearch = f.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || f.autoId.toLowerCase().includes(searchTerm.toLowerCase()); if (!matchSearch) return false; if (!studentClassFilter) return true; const student = students.find(s => feeMatchesStudent(f, s)); return student?.class === studentClassFilter; }).length > 5 && <div className="text-center"><p className="text-gray-400 text-sm mb-3">{showAllFees ? 'Showing all' : `Showing 5 of ${fees.filter(f => { const matchSearch = f.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || f.autoId.toLowerCase().includes(searchTerm.toLowerCase()); if (!matchSearch) return false; if (!studentClassFilter) return true; const student = students.find(s => feeMatchesStudent(f, s)); return student?.class === studentClassFilter; }).length}`}</p><button onClick={() => setShowAllFees(!showAllFees)} className="px-6 py-2 bg-[#1E1E1E] border border-gray-800 hover:border-cyan-500/50 rounded-xl text-cyan-400">{showAllFees ? 'Show Less' : `View All ${fees.filter(f => { const matchSearch = f.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || f.autoId.toLowerCase().includes(searchTerm.toLowerCase()); if (!matchSearch) return false; if (!studentClassFilter) return true; const student = students.find(s => feeMatchesStudent(f, s)); return student?.class === studentClassFilter; }).length}`}</button></div>}
           </div>
         )}
 
@@ -4688,8 +4735,8 @@ const App: React.FC = () => {
           <div className="space-y-6">
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
               <div className="bg-[#1E1E1E] p-4 rounded-xl border border-gray-800"><p className="text-gray-400 text-xs">Target</p><p className="text-xl font-bold text-cyan-400">₹{students.filter(s => (!studentClassFilter || s.class === studentClassFilter)).reduce((sum, s) => sum + (s.feeAmount || 0), 0).toLocaleString()}</p></div>
-              <div className="bg-[#1E1E1E] p-4 rounded-xl border border-gray-800"><p className="text-gray-400 text-xs">Collected</p><p className="text-xl font-bold text-emerald-400">₹{fees.filter(f => getEffectiveFeeStatus(f) === 'paid').filter(f => { if (!studentClassFilter) return true; const st = students.find(s => s.autoId === f.studentId || (s.secondaryAutoId && s.secondaryAutoId === f.secondaryAutoId)); return st?.class === studentClassFilter; }).reduce((sum, f) => sum + f.amount, 0).toLocaleString()}</p></div>
-              <div className="bg-[#1E1E1E] p-4 rounded-xl border border-gray-800"><p className="text-gray-400 text-xs">Balance</p><p className="text-xl font-bold text-yellow-400">₹{Math.max(students.filter(s => (!studentClassFilter || s.class === studentClassFilter)).reduce((sum, s) => sum + (s.feeAmount || 0), 0) - fees.filter(f => getEffectiveFeeStatus(f) === 'paid').filter(f => { if (!studentClassFilter) return true; const st = students.find(s => s.autoId === f.studentId || (s.secondaryAutoId && s.secondaryAutoId === f.secondaryAutoId)); return st?.class === studentClassFilter; }).reduce((sum, f) => sum + f.amount, 0), 0).toLocaleString()}</p></div>
+              <div className="bg-[#1E1E1E] p-4 rounded-xl border border-gray-800"><p className="text-gray-400 text-xs">Collected</p><p className="text-xl font-bold text-emerald-400">₹{fees.filter(f => getEffectiveFeeStatus(f) === 'paid').filter(f => { if (!studentClassFilter) return true; const st = students.find(s => feeMatchesStudent(f, s)); return st?.class === studentClassFilter; }).reduce((sum, f) => sum + f.amount, 0).toLocaleString()}</p></div>
+              <div className="bg-[#1E1E1E] p-4 rounded-xl border border-gray-800"><p className="text-gray-400 text-xs">Balance</p><p className="text-xl font-bold text-yellow-400">₹{Math.max(students.filter(s => (!studentClassFilter || s.class === studentClassFilter)).reduce((sum, s) => sum + (s.feeAmount || 0), 0) - fees.filter(f => getEffectiveFeeStatus(f) === 'paid').filter(f => { if (!studentClassFilter) return true; const st = students.find(s => feeMatchesStudent(f, s)); return st?.class === studentClassFilter; }).reduce((sum, f) => sum + f.amount, 0), 0).toLocaleString()}</p></div>
               <div className="bg-[#1E1E1E] p-4 rounded-xl border border-gray-800"><p className="text-gray-400 text-xs">Overdue</p><p className="text-xl font-bold text-red-400">₹{students.filter(s => (!studentClassFilter || s.class === studentClassFilter)).reduce((sum, s) => sum + getStudentPaymentInfo(s).totalOverdue, 0).toLocaleString()}</p></div>
             </div>
             <div className="flex flex-col lg:flex-row gap-4">
@@ -4872,11 +4919,12 @@ const App: React.FC = () => {
             </div>
             <div className="flex flex-col lg:flex-row gap-4">
               <div className="flex-1 relative"><FiSearch className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-500" /><input placeholder="Search description or ID..." value={searchTerm} onChange={e => setSearchTerm(e.target.value)} className="w-full pl-12 pr-4 py-3 bg-[#1E1E1E] border border-gray-800 rounded-xl focus:outline-none focus:border-cyan-500 transition" /></div>
-              <div className="flex flex-wrap gap-2">{!isReadOnly && <button onClick={openAddModal} className="flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 px-5 py-3 rounded-xl font-semibold shadow-lg shadow-cyan-500/20"><FiPlus size={18} />Add Expense</button>}<button onClick={() => exportToExcel(expenses, 'Expenses')} className={searchBtn + ' hover:border-emerald-500/50'}><FiDownload size={18} />Excel</button><button onClick={() => exportExpenseReportPDF()} className={searchBtn + ' hover:border-red-500/50'}><FiFileText size={18} />PDF</button>{!isReadOnly && <label className={searchBtn + ' hover:border-yellow-500/50 cursor-pointer'}><FiUpload size={18} />Import<input type="file" accept=".xlsx,.xls" onChange={importFromExcel} className="hidden" /></label>}<button onClick={downloadSampleExcel} className={searchBtn + ' hover:border-purple-500/50'}><FiFileText size={18} />Sample</button></div>
+              <select value={expenseCategoryFilter} onChange={e => setExpenseCategoryFilter(e.target.value)} className="p-3 bg-[#1E1E1E] border border-gray-800 rounded-xl text-white focus:outline-none focus:border-cyan-500 transition min-w-[160px]"><option value="">All Categories</option>{[...new Set(expenses.map(e => e.category).filter(Boolean))].sort().map(c => <option key={c} value={c}>{c}</option>)}</select>
+              <div className="flex flex-wrap gap-2">{!isReadOnly && <button onClick={openAddModal} className="flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 px-5 py-3 rounded-xl font-semibold shadow-lg shadow-cyan-500/20"><FiPlus size={18} />Add Expense</button>}<button onClick={() => exportToExcel(expenses.filter(e => !expenseCategoryFilter || e.category === expenseCategoryFilter), 'Expenses')} className={searchBtn + ' hover:border-emerald-500/50'}><FiDownload size={18} />Excel</button><button onClick={() => exportExpenseReportPDF()} className={searchBtn + ' hover:border-red-500/50'}><FiFileText size={18} />PDF</button>{!isReadOnly && <label className={searchBtn + ' hover:border-yellow-500/50 cursor-pointer'}><FiUpload size={18} />Import<input type="file" accept=".xlsx,.xls" onChange={importFromExcel} className="hidden" /></label>}<button onClick={downloadSampleExcel} className={searchBtn + ' hover:border-purple-500/50'}><FiFileText size={18} />Sample</button></div>
             </div>
             <div className="bg-[#1E1E1E] rounded-2xl border border-gray-800 overflow-hidden"><div className="overflow-x-auto"><table className="w-full">
               <thead className="bg-gray-800/50"><tr><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Auto ID</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Category</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Amount</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Paid To</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap hidden md:table-cell">Date</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Status</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Bill</th><th className="px-6 py-4 text-left text-sm font-semibold text-gray-400 whitespace-nowrap">Actions</th></tr></thead>
-              <tbody>{expenses.filter(e => (e.description || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.autoId || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.category || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.paidTo || '').toLowerCase().includes((searchTerm || '').toLowerCase())).slice(0, showAllExpenses ? undefined : 5).map(e => (
+              <tbody>{expenses.filter(e => (!expenseCategoryFilter || e.category === expenseCategoryFilter) && ((e.description || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.autoId || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.category || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.paidTo || '').toLowerCase().includes((searchTerm || '').toLowerCase()))).slice(0, showAllExpenses ? undefined : 5).map(e => (
                 <tr key={e.id} className="border-t border-gray-800 hover:bg-gray-800/30 transition">
                   <td className="px-6 py-4 font-mono text-cyan-400">{e.autoId}</td><td className="px-6 py-4"><span className="px-2 py-1 bg-purple-500/20 text-purple-400 rounded text-xs font-semibold">{e.category}</span></td><td className="px-6 py-4 font-semibold">₹{(e.amount || 0).toLocaleString()}</td>
                   <td className="px-6 py-4">{e.paidTo}{e.employeeId && <span className="ml-2 text-xs text-cyan-400">🔗 Linked</span>}</td><td className="px-6 py-4 text-gray-400 hidden md:table-cell">{e.salaryMonth ? <span>{e.salaryMonth}{e.date && <span className="ml-1 text-xs text-gray-600">({e.date})</span>}</span> : e.date}</td>
@@ -4886,7 +4934,7 @@ const App: React.FC = () => {
                 </tr>
               ))}</tbody>
             </table></div></div>
-            {expenses.filter(e => (e.description || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.autoId || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.category || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.paidTo || '').toLowerCase().includes((searchTerm || '').toLowerCase())).length > 5 && <div className="text-center"><p className="text-gray-400 text-sm mb-3">{showAllExpenses ? 'Showing all' : `Showing 5 of ${expenses.filter(e => (e.description || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.autoId || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.category || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.paidTo || '').toLowerCase().includes((searchTerm || '').toLowerCase())).length}`}</p><button onClick={() => setShowAllExpenses(!showAllExpenses)} className="px-6 py-2 bg-[#1E1E1E] border border-gray-800 hover:border-cyan-500/50 rounded-xl text-cyan-400">{showAllExpenses ? 'Show Less' : `View All ${expenses.filter(e => (e.description || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.autoId || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.category || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.paidTo || '').toLowerCase().includes((searchTerm || '').toLowerCase())).length}`}</button></div>}
+            {expenses.filter(e => (!expenseCategoryFilter || e.category === expenseCategoryFilter) && ((e.description || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.autoId || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.category || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.paidTo || '').toLowerCase().includes((searchTerm || '').toLowerCase()))).length > 5 && <div className="text-center"><p className="text-gray-400 text-sm mb-3">{showAllExpenses ? 'Showing all' : `Showing 5 of ${expenses.filter(e => (!expenseCategoryFilter || e.category === expenseCategoryFilter) && ((e.description || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.autoId || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.category || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.paidTo || '').toLowerCase().includes((searchTerm || '').toLowerCase()))).length}`}</p><button onClick={() => setShowAllExpenses(!showAllExpenses)} className="px-6 py-2 bg-[#1E1E1E] border border-gray-800 hover:border-cyan-500/50 rounded-xl text-cyan-400">{showAllExpenses ? 'Show Less' : `View All ${expenses.filter(e => (!expenseCategoryFilter || e.category === expenseCategoryFilter) && ((e.description || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.autoId || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.category || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.paidTo || '').toLowerCase().includes((searchTerm || '').toLowerCase()))).length}`}</button></div>}
           </div>
         )}
 
@@ -5247,6 +5295,8 @@ const App: React.FC = () => {
             loadData={loadData}
           />
         )}
+        </motion.div>
+        </AnimatePresence>
       </div>
 
       <AIAssistant />
@@ -5483,7 +5533,12 @@ const CorrectionSection: React.FC<CorrectionSectionProps> = ({
       const s = students[i];
       if (!s.id) { setSaveProgress({ current: i + 1, total: students.length }); continue; }
       try {
-        await updateStudent(s.id, { secondaryAutoId: generateSecondaryStudentId(s.name, s.class, s.rollNumber) });
+        const newSecondaryId = generateSecondaryStudentId(s.name, s.class, s.rollNumber);
+        await updateStudent(s.id, { secondaryAutoId: newSecondaryId });
+        const linkedFees = fees.filter((f): f is any => (f.studentId === s.autoId || (s.secondaryAutoId && f.secondaryAutoId === s.secondaryAutoId) || (!!f.studentName && !!s.name && f.studentName.trim().toLowerCase() === s.name.trim().toLowerCase())) && !!f.id);
+        for (const f of linkedFees) {
+          await updateFee(f.id, { secondaryAutoId: newSecondaryId });
+        }
         success++;
       } catch (e) {
         showNotification(`Failed to update ${s.name}: ${e}`, 'error');

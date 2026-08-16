@@ -163,6 +163,145 @@
 [data-theme="wrb"] .recharts-pie-labels text { fill: #1F2937 !important; }
 
 /* ============================================================
+   THEME: NEUMORPHISM / SOFT UI  (data-theme="neu")
+   One soft base color, same-color elements, dual soft shadows.
+   Light source: top-left. Raised = outer dual shadow,
+   recessed/inputs = inset dual shadow, pressed = inverted inset.
+   ============================================================ */
+[data-theme="neu"] {
+  scrollbar-color: #a3b1c6 #e0e5ec;
+}
+[data-theme="neu"] * {
+  scrollbar-color: #a3b1c6 #e0e5ec;
+}
+[data-theme="neu"] *::-webkit-scrollbar-thumb {
+  background-color: #a3b1c6;
+}
+[data-theme="neu"] *::-webkit-scrollbar-thumb:hover {
+  background-color: #8c9cb6;
+}
+
+/* Root surface — single monochromatic soft base */
+[data-theme="neu"] .bg-\[\#121212\] {
+  background-color: #E0E5EC;
+}
+
+/* Raised cards / panels: same color + dual soft shadows, no borders */
+[data-theme="neu"] .bg-\[\#1E1E1E\] {
+  background-color: #E0E5EC;
+  border: none;
+  box-shadow: -12px -12px 30px #ffffff, 12px 12px 30px #a3b1c6;
+}
+
+/* Recessed surfaces (inputs, wells, selected rows) — inset dual shadows */
+[data-theme="neu"] .bg-gray-900 { background-color: #D8DEE8; box-shadow: inset 6px 6px 14px #a3b1c6, inset -6px -6px 14px #ffffff; }
+[data-theme="neu"] .bg-gray-800 { background-color: #D8DEE8; box-shadow: inset 6px 6px 14px #a3b1c6, inset -6px -6px 14px #ffffff; }
+[data-theme="neu"] .bg-gray-800\/80 { background-color: rgb(216 222 232 / 0.85); }
+[data-theme="neu"] .bg-gray-800\/70 { background-color: rgb(216 222 232 / 0.78); }
+[data-theme="neu"] .bg-gray-800\/60 { background-color: rgb(216 222 232 / 0.68); }
+[data-theme="neu"] .bg-gray-800\/50 { background-color: rgb(216 222 232 / 0.6); }
+[data-theme="neu"] .bg-gray-800\/30 { background-color: rgb(216 222 232 / 0.4); }
+[data-theme="neu"] .bg-gray-700 { background-color: #D3DAE4; box-shadow: inset 4px 4px 10px #a3b1c6, inset -4px -4px 10px #ffffff; }
+[data-theme="neu"] .bg-gray-700\/30 { background-color: rgb(211 218 228 / 0.5); }
+[data-theme="neu"] .bg-gray-600 { background-color: #C7CFDB; }
+[data-theme="neu"] .bg-gray-500\/20 { background-color: rgb(100 116 139 / 0.12); }
+
+/* Ink text: dark slate, readable on the soft base */
+[data-theme="neu"] .text-white { color: #4A5568; }
+[data-theme="neu"] .text-gray-100 { color: #4A5568; }
+[data-theme="neu"] .text-gray-200 { color: #4A5568; }
+[data-theme="neu"] .text-gray-300 { color: #5b6b82; }
+[data-theme="neu"] .text-gray-400 { color: #7a8ba3; }
+[data-theme="neu"] .text-gray-500 { color: #8a9ab0; }
+[data-theme="neu"] .text-gray-600 { color: #5b6b82; }
+
+/* Borders become soft, low-contrast hairlines */
+[data-theme="neu"] .border-gray-800 { border-color: rgb(163 177 198 / 0.35); }
+[data-theme="neu"] .border-gray-700 { border-color: rgb(163 177 198 / 0.4); }
+[data-theme="neu"] .border-gray-700\/30 { border-color: rgb(163 177 198 / 0.3); }
+[data-theme="neu"] .border-gray-600 { border-color: rgb(163 177 198 / 0.5); }
+
+/* Accent: soft periwinkle blue */
+[data-theme="neu"] .text-cyan-400 { color: #5a7ff2; }
+[data-theme="neu"] .text-cyan-400\/80 { color: rgb(90 127 242 / 0.8); }
+[data-theme="neu"] .text-cyan-400\/50 { color: rgb(90 127 242 / 0.55); }
+[data-theme="neu"] .text-cyan-300 { color: #6f8ff5; }
+[data-theme="neu"] .border-cyan-500 { border-color: #5a7ff2; }
+[data-theme="neu"] .border-cyan-500\/60 { border-color: rgb(90 127 242 / 0.6); }
+[data-theme="neu"] .border-cyan-500\/50 { border-color: rgb(90 127 242 / 0.5); }
+[data-theme="neu"] .border-cyan-500\/40 { border-color: rgb(90 127 242 / 0.4); }
+[data-theme="neu"] .border-cyan-500\/30 { border-color: rgb(90 127 242 / 0.3); }
+[data-theme="neu"] .border-cyan-500\/20 { border-color: rgb(90 127 242 / 0.2); }
+[data-theme="neu"] .bg-cyan-500 { background-color: #5a7ff2; color: #ffffff; }
+[data-theme="neu"] .bg-cyan-600 { background-color: #4a6ee8; color: #ffffff; }
+[data-theme="neu"] .bg-cyan-700 { background-color: #3b5bd6; color: #ffffff; }
+[data-theme="neu"] .bg-cyan-400 { background-color: #7c9cff; color: #ffffff; }
+[data-theme="neu"] .bg-cyan-500\/30 { background-color: rgb(90 127 242 / 0.22); }
+[data-theme="neu"] .bg-cyan-500\/20 { background-color: rgb(90 127 242 / 0.13); }
+[data-theme="neu"] .bg-cyan-500\/10 { background-color: rgb(90 127 242 / 0.09); }
+[data-theme="neu"] .bg-cyan-500\/5 { background-color: rgb(90 127 242 / 0.05); }
+[data-theme="neu"] .accent-cyan-500 { accent-color: #5a7ff2; }
+[data-theme="neu"] .ring-cyan-500 { --tw-ring-color: #5a7ff2; }
+[data-theme="neu"] .ring-cyan-500\/50 { --tw-ring-color: rgb(90 127 242 / 0.5); }
+[data-theme="neu"] .shadow-cyan-500\/20 { --tw-shadow-color: rgb(74 110 232 / 0.2); }
+[data-theme="neu"] .shadow-cyan-500\/30 { --tw-shadow-color: rgb(74 110 232 / 0.25); }
+[data-theme="neu"] .shadow-cyan-400\/50 { --tw-shadow-color: rgb(124 156 255 / 0.3); }
+
+/* Primary buttons: raised neumorphic blocks that press in on click */
+[data-theme="neu"] .from-cyan-500 { --tw-gradient-from: #5a7ff2; }
+[data-theme="neu"] .from-cyan-500 { --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+[data-theme="neu"] .from-cyan-600 { --tw-gradient-from: #4a6ee8; }
+[data-theme="neu"] .from-cyan-600 { --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+[data-theme="neu"] .from-cyan-400 { --tw-gradient-from: #7c9cff; }
+[data-theme="neu"] .from-cyan-400 { --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+[data-theme="neu"] .to-blue-500 { --tw-gradient-to: #7c9cff; }
+[data-theme="neu"] .to-blue-600 { --tw-gradient-to: #5a7ff2; }
+[data-theme="neu"] .to-blue-400 { --tw-gradient-to: #9db3ff; }
+[data-theme="neu"] .from-white { --tw-gradient-from: #4A5568; }
+[data-theme="neu"] .from-white { --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to); }
+[data-theme="neu"] .to-gray-400 { --tw-gradient-to: #8a9ab0; }
+[data-theme="neu"] .from-cyan-500, [data-theme="neu"] .from-cyan-600 { color: #ffffff; }
+
+/* Semantic status colors kept vivid for clarity (a11y) */
+[data-theme="neu"] .text-emerald-400 { color: #059669; }
+[data-theme="neu"] .text-yellow-400 { color: #d97706; }
+[data-theme="neu"] .text-red-400 { color: #dc2626; }
+[data-theme="neu"] .text-orange-400 { color: #ea580c; }
+[data-theme="neu"] .text-purple-400 { color: #7c3aed; }
+[data-theme="neu"] .text-pink-400 { color: #db2777; }
+[data-theme="neu"] .bg-emerald-500\/20 { background-color: rgb(5 150 105 / 0.14); }
+[data-theme="neu"] .bg-yellow-500\/20 { background-color: rgb(217 119 6 / 0.14); }
+[data-theme="neu"] .bg-red-500\/20 { background-color: rgb(220 38 38 / 0.14); }
+[data-theme="neu"] .bg-purple-500\/20 { background-color: rgb(124 58 237 / 0.14); }
+[data-theme="neu"] .bg-orange-500\/20 { background-color: rgb(234 88 12 / 0.14); }
+
+/* Neumorphic focus rings (never rely on shadow alone) */
+[data-theme="neu"] input:focus, [data-theme="neu"] select:focus, [data-theme="neu"] textarea:focus {
+  outline: none;
+  box-shadow: inset 6px 6px 14px #a3b1c6, inset -6px -6px 14px #ffffff, 0 0 0 3px rgb(90 127 242 / 0.35);
+}
+
+/* Pressed (active) state for neumorphic buttons */
+[data-theme="neu"] button:active:not(:disabled) {
+  transform: scale(0.98);
+  box-shadow: inset 8px 8px 20px #a3b1c6, inset -8px -8px 20px #ffffff;
+}
+
+/* Recharts tuned for soft UI */
+[data-theme="neu"] .recharts-cartesian-grid line { stroke: #cdd6e2 !important; }
+[data-theme="neu"] .recharts-cartesian-axis-line,
+[data-theme="neu"] .recharts-cartesian-axis-tick-line { stroke: #b7c2d2 !important; }
+[data-theme="neu"] .recharts-cartesian-axis-tick text { fill: #7a8ba3 !important; }
+[data-theme="neu"] .recharts-default-tooltip {
+  background-color: #E0E5EC !important;
+  border: 1px solid #cdd6e2 !important;
+  box-shadow: -8px -8px 20px #ffffff, 8px 8px 20px #a3b1c6 !important;
+}
+[data-theme="neu"] .recharts-tooltip-label { color: #4A5568 !important; }
+[data-theme="neu"] .recharts-tooltip-item { color: #5b6b82 !important; }
+[data-theme="neu"] .recharts-pie-labels text { fill: #4A5568 !important; }
+
+/* ============================================================
    Indeterminate progress bar (used for save/loading states)
    ============================================================ */
 @keyframes prog-slide {

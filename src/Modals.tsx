@@ -278,6 +278,33 @@ export const AppModals: React.FC<ModalProps> = (p) => {
 
         <div className="space-y-3 col-span-2">
           <div className="flex justify-between items-center">
+            <label className="text-xs text-cyan-400">EMI / Monthly Installments</label>
+          </div>
+          <div className="flex items-center gap-3 p-3 bg-gray-800 rounded-lg border border-gray-700">
+            <label className="flex items-center gap-2 text-white cursor-pointer">
+              <input type="checkbox" checked={Boolean(p.studentForm.emiEnabled)} onChange={e => p.setStudentForm(prev => ({ ...prev, emiEnabled: e.target.checked, emiMonths: e.target.checked ? (prev.emiMonths || 11) : 0 }))} className="w-4 h-4 accent-cyan-500" />
+              <span className="text-sm font-semibold">Enable EMI (pay fees in monthly installments)</span>
+            </label>
+            {Boolean(p.studentForm.emiEnabled) && (
+              <div className="flex-1 flex items-center gap-3">
+                <div className="flex-1">
+                  <label className="text-[11px] text-cyan-400">Number of Months (max 11)</label>
+                  <select value={p.studentForm.emiMonths || 11} onChange={e => p.setStudentForm(prev => ({ ...prev, emiMonths: Math.min(Math.max(parseInt(e.target.value) || 1, 1), 11) }))} className="w-full p-2 bg-gray-900 rounded border border-gray-700 text-white text-sm">
+                    {Array.from({ length: 11 }, (_, i) => i + 1).map(m => <option key={m} value={m}>{m} {m === 1 ? 'Month' : 'Months'}</option>)}
+                  </select>
+                </div>
+                <div className="shrink-0 px-3 py-2 bg-cyan-500/10 border border-cyan-500/30 rounded-lg">
+                  <p className="text-[10px] text-gray-400">Monthly EMI</p>
+                  <p className="text-sm font-bold text-yellow-400">₹{Math.ceil((p.studentForm.feeAmount || 0) / Math.min(Math.max(p.studentForm.emiMonths || 11, 1), 11)).toLocaleString()}</p>
+                </div>
+              </div>
+            )}
+          </div>
+          <p className="text-xs text-gray-500">When EMI is enabled, the fee can be paid in monthly installments from the Fees & Billing section (installment count limited to a maximum of 11 months).</p>
+        </div>
+
+        <div className="space-y-3 col-span-2">
+          <div className="flex justify-between items-center">
             <label className="text-xs text-cyan-400">Submitted Documents</label>
             <div className="flex items-center gap-3">
               <span className="text-xs text-gray-500">{(p.studentForm.submittedDocuments || []).length} / {p.documentOptions.length} selected</span>
@@ -349,18 +376,42 @@ export const AppModals: React.FC<ModalProps> = (p) => {
             </div>
           </div>
         </div>
-        {p.feeForm.studentId && p.feeForm.studentName && (
-          <div className="col-span-3 flex items-center gap-3 bg-cyan-500/10 border border-cyan-500/30 rounded-lg px-3 py-2">
-            <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-cyan-300 truncate">{p.feeForm.studentName}</p>
-              <p className="text-[10px] text-gray-400">{(() => { const s = p.students.find(x => x.id === p.selectedStudentForFee); return s ? `${s.class} | ${s.autoId} | Roll: ${s.rollNumber || '—'}` : ''; })()}</p>
-            </div>
-            <div className="text-right shrink-0">
-              <p className="text-xs font-bold text-yellow-400">₹{((p.feeForm as any).originalAmount || p.feeForm.amount || 0).toLocaleString()}</p>
-              <p className="text-[10px] text-emerald-400">Selected</p>
-            </div>
-          </div>
-        )}
+        {p.feeForm.studentId && p.feeForm.studentName && (() => {
+          const emiStudent = p.students.find(x => x.id === p.selectedStudentForFee);
+          const emiOn = Boolean((emiStudent as any)?.emiEnabled);
+          return (
+            <>
+              <div className="col-span-3 flex items-center gap-3 bg-cyan-500/10 border border-cyan-500/30 rounded-lg px-3 py-2">
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs font-bold text-cyan-300 truncate">{p.feeForm.studentName}</p>
+                  <p className="text-[10px] text-gray-400">{emiStudent ? `${emiStudent.class} | ${emiStudent.autoId} | Roll: ${emiStudent.rollNumber || '—'}` : ''}</p>
+                </div>
+                <div className="text-right shrink-0">
+                  <p className="text-xs font-bold text-yellow-400">₹{((p.feeForm as any).originalAmount || p.feeForm.amount || 0).toLocaleString()}</p>
+                  <p className="text-[10px] text-emerald-400">Selected</p>
+                </div>
+              </div>
+              {emiOn && (
+                <div className="col-span-3 flex items-end gap-3">
+                  <div className="flex-1 space-y-0.5">
+                    <label className="text-[11px] text-cyan-400">EMI Installments (max 11 months)</label>
+                    <select value={(p.feeForm as any).emiTotalMonths || (emiStudent as any).emiMonths || 11} onChange={e => { const totalMonths = Math.min(Math.max(parseInt(e.target.value) || 1, 1), 11); const originalAmount = (p.feeForm as any).originalAmount || p.feeForm.amount || 0; const installment = Math.ceil(originalAmount / totalMonths); p.setFeeForm(prev => ({ ...prev, emiTotalMonths: totalMonths, emiInstallmentAmount: installment, paymentAmount: installment, amount: installment, balanceAmount: Math.max(Number((p.feeForm as any).payableAmount ?? originalAmount) - installment, 0), description: prev.description || `EMI ${1}/${totalMonths}` } as any)); }} className={inputCls}>
+                      {Array.from({ length: Math.min((emiStudent as any).emiMonths || 11, 11) }, (_, i) => i + 1).map(m => <option key={m} value={m}>{m} {m === 1 ? 'Month' : 'Months'}</option>)}
+                    </select>
+                  </div>
+                  <div className="flex-1 space-y-0.5">
+                    <label className="text-[11px] text-cyan-400">Installment Amount (₹)</label>
+                    <input readOnly value={Math.ceil(((p.feeForm as any).originalAmount || p.feeForm.amount || 0) / Math.min(Math.max(Number((p.feeForm as any).emiTotalMonths || (emiStudent as any).emiMonths || 11), 1), 11)).toLocaleString()} className="w-full p-2 bg-gray-700 rounded border border-gray-600 text-yellow-400 font-bold text-sm" />
+                  </div>
+                  <div className="flex-1 space-y-0.5">
+                    <label className="text-[11px] text-cyan-400">Installment No. (1-{Math.min((emiStudent as any).emiMonths || 11, 11)})</label>
+                    <input type="number" min={1} max={Math.min((emiStudent as any).emiMonths || 11, 11)} value={(p.feeForm as any).emiMonth || 1} onChange={e => { const emiMonth = Math.min(Math.max(parseInt(e.target.value) || 1, 1), Math.min((emiStudent as any).emiMonths || 11, 11)); const totalMonths = Number((p.feeForm as any).emiTotalMonths || (emiStudent as any).emiMonths || 11); p.setFeeForm(prev => ({ ...prev, emiMonth, description: `EMI ${emiMonth}/${totalMonths}` } as any)); }} className={inputCls} />
+                  </div>
+                </div>
+              )}
+            </>
+          );
+        })()}
         <div className="col-span-3 flex items-end gap-3">
           <div className="flex-1 space-y-0.5">
             <label className="text-[11px] text-cyan-400">Package (₹)</label>
