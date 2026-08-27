@@ -83,6 +83,13 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({
     localStorage.setItem(SCHEDULE_KEY, JSON.stringify({ viewMode, selectedClass, numPeriods, periodSlots, breakAfterPeriod, maxDoubledPerDay, scheduleRules }));
   }, [viewMode, selectedClass, numPeriods, periodSlots, breakAfterPeriod, maxDoubledPerDay, scheduleRules]);
 
+  useEffect(() => {
+    if (!showRulesModal) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowRulesModal(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [showRulesModal]);
+
   const activeEmployees = employees.filter(e => e.status === 'ACTIVE');
   const classes = [...new Set(students.map(s => s.class).filter(Boolean))].sort();
   const allTeacherSubjects = activeEmployees
@@ -93,17 +100,19 @@ export const ScheduleSection: React.FC<ScheduleSectionProps> = ({
 
   useEffect(() => { loadSubjects(); loadTeacherSubjects(); loadTimetable(); loadSubjectConfigs(); }, []);
 
+  const [loadError, setLoadError] = useState(false);
+
   const loadSubjects = async () => {
-    try { const d = await getSubjects(); setSubjects(d as Subject[]); } catch {}
+    try { const d = await getSubjects(); setSubjects(d as Subject[]); setLoadError(false); } catch { setLoadError(true); }
   };
   const loadTeacherSubjects = async () => {
-    try { const d = await getTeacherSubjects(); setTeacherSubjects(d as TeacherSubject[]); } catch {}
+    try { const d = await getTeacherSubjects(); setTeacherSubjects(d as TeacherSubject[]); setLoadError(false); } catch { setLoadError(true); }
   };
   const loadTimetable = async () => {
-    try { const d = await getTimetableEntries(); setTimetable(d as TimetableEntry[]); } catch {}
+    try { const d = await getTimetableEntries(); setTimetable(d as TimetableEntry[]); setLoadError(false); } catch { setLoadError(true); }
   };
   const loadSubjectConfigs = async () => {
-    try { const d = await getSubjectConfigs(); setSubjectConfigs(d as SubjectConfig[]); } catch {}
+    try { const d = await getSubjectConfigs(); setSubjectConfigs(d as SubjectConfig[]); setLoadError(false); } catch { setLoadError(true); }
   };
 
   // ===== Subjects CRUD =====
@@ -360,6 +369,8 @@ ${scheduleRules ? `\nUser-defined scheduling rules:\n${scheduleRules}\n` : ''}` 
       if (!jsonMatch) throw new Error('Invalid AI response');
       const fixes = JSON.parse(jsonMatch[0]) as Array<{ class: string; day: string; period: number; newSubjectId: string; newSubjectName: string; newTeacherId: string; newTeacherName: string }>;
 
+      if (!confirm(`AI proposed ${fixes.length} change(s). Apply them? This will modify existing timetable entries and cannot be undone.`)) { setLoading(false); return; }
+
       for (const fix of fixes) {
         const existing = timetable.find(e => e.class === fix.class && e.day === fix.day && e.period === fix.period);
         if (existing?.id) await deleteTimetableEntry(existing.id);
@@ -375,11 +386,16 @@ ${scheduleRules ? `\nUser-defined scheduling rules:\n${scheduleRules}\n` : ''}` 
       const remaining = getAllClashes();
       setClashReport(remaining);
       showNotification(`AI applied ${fixes.length} change(s) — ${remaining.length} clash(es) remaining`, remaining.length === 0 ? 'success' : 'error');
-    } catch { showNotification('AI fix failed', 'error'); }
+    } catch (err: any) { showNotification(`AI fix failed${err?.message ? `: ${err.message}` : ''}`, 'error'); }
     setLoading(false);
   };
 
   const updatePeriodSlots = (n: number) => {
+    const customized = periodSlots.some((s, i) => {
+      const d = DEFAULT_PERIODS[i];
+      return d && (s.startTime !== d.startTime || s.endTime !== d.endTime);
+    });
+    if (customized && !confirm('Changing periods per day will reset your customized period times. Continue?')) return;
     setNumPeriods(n);
     setPeriodSlots(DEFAULT_PERIODS.slice(0, n));
   };
@@ -390,6 +406,8 @@ ${scheduleRules ? `\nUser-defined scheduling rules:\n${scheduleRules}\n` : ''}` 
 
   const handleAutoGenerate = async () => {
     if (!selectedClass) { showNotification('Select a class', 'error'); return; }
+    const existingCount = timetable.filter(e => e.class === selectedClass && e.subjectId).length;
+    if (existingCount > 0 && !confirm(`Auto Generate will replace the existing timetable for ${selectedClass} (${existingCount} entries). Continue?`)) return;
     setLoading(true);
     try {
       const pairMap = new Map<string, { subjectId: string; subjectName: string; teacherId: string; teacherName: string }>();
@@ -582,7 +600,8 @@ ${scheduleRules ? `\nUser-defined scheduling rules:\n${scheduleRules}\n` : ''}` 
     if (!selectedCell || !selectedClass) return;
     const existing = getEntry(selectedClass, selectedCell.day, selectedCell.period);
     if (existing?.id) {
-      try { await deleteTimetableEntry(existing.id); await loadTimetable(); } catch {}
+      try { await deleteTimetableEntry(existing.id); await loadTimetable(); }
+      catch { showNotification('Failed to clear cell', 'error'); setSelectedCell(null); return; }
     }
     setSelectedCell(null);
   };
@@ -711,7 +730,7 @@ ${scheduleRules ? `\nUser-defined scheduling rules:\n${scheduleRules}\n` : ''}` 
   return (
     <div className="space-y-6">
       {/* Sub-tab Navigation */}
-      <div className="bg-[#1E1E1E] rounded-2xl border border-gray-800 p-2 flex gap-1">
+      <div className="bg-[#1E1E1E] rounded-2xl border border-gray-800 p-2 flex flex-wrap gap-1">
         {subTabs.map(t => (
           <button
             key={t.id}
@@ -723,6 +742,13 @@ ${scheduleRules ? `\nUser-defined scheduling rules:\n${scheduleRules}\n` : ''}` 
           </button>
         ))}
       </div>
+
+      {loadError && (
+        <div className="bg-red-950/50 border border-red-500/30 rounded-xl p-4 flex items-center justify-between gap-4">
+          <p className="text-sm text-red-300">Could not reach the database — subjects and timetable data may be missing or outdated. Is PocketBase running?</p>
+          <button onClick={() => { loadSubjects(); loadTeacherSubjects(); loadTimetable(); loadSubjectConfigs(); }} className="px-3 py-1.5 bg-red-500/20 hover:bg-red-500/30 text-red-200 rounded-lg text-xs font-semibold transition shrink-0">Retry</button>
+        </div>
+      )}
 
       {/* ===== SUBJECTS TAB ===== */}
       {subTab === 'subjects' && (
@@ -1086,7 +1112,7 @@ ${scheduleRules ? `\nUser-defined scheduling rules:\n${scheduleRules}\n` : ''}` 
                 </div>
 
                 <div className="flex flex-wrap gap-2 mb-6">
-                  <button onClick={clearTimetable} className="px-4 py-3 bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white rounded-xl text-sm transition border border-gray-700">
+                  <button onClick={clearTimetable} title={`Clear timetable${selectedClass ? ` for ${selectedClass}` : ''}`} aria-label="Clear timetable" className="px-4 py-3 bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white rounded-xl text-sm transition border border-gray-700">
                     <FiTrash2 size={16} />
                   </button>
                   {selectedClass && <>
@@ -1169,8 +1195,12 @@ ${scheduleRules ? `\nUser-defined scheduling rules:\n${scheduleRules}\n` : ''}` 
                                 return (
                                   <td
                                     key={day}
+                                    role="button"
+                                    tabIndex={0}
+                                    aria-label={`${day} period ${p}${isEmpty ? ' (empty)' : `: ${entry?.subjectName}, ${entry?.teacherName}`}`}
                                     onClick={() => handleCellClick(day, p)}
-                                    className={`p-2 border border-gray-800 cursor-pointer transition-all relative ${isSelected ? 'ring-2 ring-cyan-500' : ''} ${isEmpty ? 'hover:bg-gray-800/50' : 'hover:bg-gray-800/30'}`}
+                                    onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && !isSelected) { e.preventDefault(); handleCellClick(day, p); } }}
+                                    className={`p-2 border border-gray-800 cursor-pointer transition-all relative focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${isSelected ? 'ring-2 ring-cyan-500' : ''} ${isEmpty ? 'hover:bg-gray-800/50' : 'hover:bg-gray-800/30'}`}
                                   >
                                     {isSelected && selectedCell ? (
                                       <div className="space-y-1.5" onClick={e => e.stopPropagation()}>
@@ -1183,8 +1213,8 @@ ${scheduleRules ? `\nUser-defined scheduling rules:\n${scheduleRules}\n` : ''}` 
                                           {displayTeachers.map(e => <option key={e.autoId} value={e.autoId}>{e.name}</option>)}
                                         </select>
                                         <div className="flex gap-1">
-                                          <button onClick={handleCellSave} className="flex-1 px-2 py-1 bg-emerald-500 hover:bg-emerald-400 text-white rounded text-xs font-semibold"><FiSave size={12} /></button>
-                                          <button onClick={handleCellClear} className="px-2 py-1 bg-red-500 hover:bg-red-400 text-white rounded text-xs font-semibold"><FiX size={12} /></button>
+                                          <button onClick={handleCellSave} title="Save cell" aria-label="Save cell" className="flex-1 px-2 py-1 bg-emerald-500 hover:bg-emerald-400 text-white rounded text-xs font-semibold"><FiSave size={12} /></button>
+                                          <button onClick={handleCellClear} title="Clear cell" aria-label="Clear cell" className="px-2 py-1 bg-red-500 hover:bg-red-400 text-white rounded text-xs font-semibold"><FiX size={12} /></button>
                                         </div>
                                       </div>
                                     ) : isEmpty ? (
@@ -1298,7 +1328,7 @@ ${scheduleRules ? `\nUser-defined scheduling rules:\n${scheduleRules}\n` : ''}` 
                 <h3 className="text-lg font-bold text-white flex items-center gap-2"><FiList className="text-cyan-400" /> Schedule Rules for AI</h3>
                 <p className="text-xs text-gray-400 mt-1">Add custom rules and constraints the AI must follow when fixing and generating schedules</p>
               </div>
-              <button onClick={() => setShowRulesModal(false)} className="text-gray-400 hover:text-white"><FiX size={20} /></button>
+              <button onClick={() => setShowRulesModal(false)} aria-label="Close rules" className="text-gray-400 hover:text-white"><FiX size={20} /></button>
             </div>
             <div className="p-5 flex-1 overflow-y-auto">
               <textarea

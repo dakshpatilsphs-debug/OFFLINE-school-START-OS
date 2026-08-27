@@ -33,6 +33,7 @@ import { AppModals } from './Modals';
 import { AttendanceSection } from './Attendance';
 import { ScheduleSection } from './Schedule';
 import { ImportSection } from './ImportSection';
+import { FirebaseImport } from './FirebaseImport';
 import type { SalarySlipData } from './salarySlipTypes';
 import AIAssistant from './components/AIAssistant';
 
@@ -154,7 +155,7 @@ const App: React.FC = () => {
   const [deductPopoverEmpId, setDeductPopoverEmpId] = useState('');
   const [deductMonth, setDeductMonth] = useState(() => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; });
   const [deductAmount, setDeductAmount] = useState('');
-  const [uiTheme, setUiTheme] = useState<'blackblue' | 'wrb' | 'neu'>(() => { const t = localStorage.getItem('uiTheme'); return t === 'wrb' || t === 'neu' ? t : 'neu'; });
+  const [uiTheme, setUiTheme] = useState<'blackblue' | 'wrb' | 'neu'>(() => { const t = localStorage.getItem('uiTheme'); return t === 'wrb' || t === 'neu' || t === 'blackblue' ? t : 'neu'; });
   const [summaryYear, setSummaryYear] = useState<number>(new Date().getFullYear());
   const [reportFees, setReportFees] = useState<Fee[]>([]);
   const [reportExpenses, setReportExpenses] = useState<Expense[]>([]);
@@ -799,6 +800,12 @@ const App: React.FC = () => {
     try {
       const final: Student = { ...studentForm };
 
+      if (!final.name?.trim()) { showNotification('Student Name is required', 'error'); return; }
+      if (!final.class?.trim()) { showNotification('Class is required', 'error'); return; }
+      if (!final.parentName?.trim()) { showNotification('Parent/Guardian name is required', 'error'); return; }
+      if (!final.parentPhone?.trim()) { showNotification('Parent Phone is required', 'error'); return; }
+      if (final.feeAmount == null || isNaN(Number(final.feeAmount)) || Number(final.feeAmount) < 0) { showNotification('Enter a valid fee amount', 'error'); return; }
+
       if (!forceAdd && modalType === 'edit' && currentRecord?.id) {
         // Auto ID is locked during edit to prevent mismatched references.
         final.autoId = currentRecord.autoId;
@@ -871,7 +878,6 @@ const App: React.FC = () => {
       });
       setSelectedStudentForFee(id);
       setFeeClassFilter(s.class || '');
-      showNotification(`Selected: ${s.name} (${s.class})`, 'success');
     }
   };
   const handlePayStudent = (student: Student) => {
@@ -919,8 +925,8 @@ const App: React.FC = () => {
       return final;
     } catch (error) { showPocketBaseError(error, 'Failed to save fee'); }
   };
-  const handleEmployeeSelectionForExpense = (id: string) => { const e = employees.find(x => x.id === id); if (e) { setExpenseForm(prev => ({ ...prev, employeeId: e.autoId, paidTo: e.name, category: 'Salaries' })); showNotification(`Selected: ${e.name}`, 'success'); } else { setExpenseForm(prev => ({ ...prev, employeeId: '', paidTo: '' })); } };
-  const handleSaveExpense = async () => { try { let final = { ...expenseForm }; if (modalType === 'edit' && currentRecord?.id) await updateExpense(currentRecord.id, final); else { const seq = await getNextSequentialId('expenses'); final.autoId = 'EXP-' + String(seq).padStart(3, '0'); await addExpense(final); }     closeModal(); setExpenseForm({ autoId: generateAutoId('E'), category: 'Salaries', amount: 0, description: '', date: '', paidTo: '', employeeId: '', status: 'pending', billUrl: '', salaryMonth: '' }); setBillFile(null); loadData(); showNotification('Expense saved successfully', 'success'); } catch (error) { showPocketBaseError(error, 'Failed to save expense'); } };
+  const handleEmployeeSelectionForExpense = (id: string) => { const e = employees.find(x => x.id === id); if (e) { setExpenseForm(prev => ({ ...prev, employeeId: e.autoId, paidTo: e.name, category: 'Salaries' })); } else { setExpenseForm(prev => ({ ...prev, employeeId: '', paidTo: '' })); } };
+  const handleSaveExpense = async () => { try { let final = { ...expenseForm }; if (!final.category?.trim()) { showNotification('Category is required', 'error'); return; } if (!(Number(final.amount) > 0)) { showNotification('Enter a valid expense amount', 'error'); return; } if (!final.date?.trim()) { showNotification('Expense date is required', 'error'); return; } if (!final.paidTo?.trim()) { showNotification('Paid To is required — pick an employee or type a recipient name', 'error'); return; } if (modalType === 'edit' && currentRecord?.id) await updateExpense(currentRecord.id, final); else { const seq = await getNextSequentialId('expenses'); final.autoId = 'EXP-' + String(seq).padStart(3, '0'); await addExpense(final); }     closeModal(); setExpenseForm({ autoId: generateAutoId('E'), category: 'Salaries', amount: 0, description: '', date: '', paidTo: '', employeeId: '', status: 'pending', billUrl: '', salaryMonth: '' }); setBillFile(null); loadData(); showNotification('Expense saved successfully', 'success'); } catch (error) { showPocketBaseError(error, 'Failed to save expense'); } };
 
   // ===== Student Deactivation & Refund =====
   const closeDeactModal = () => { setDeactTarget(null); setDeactStep('confirm'); setDeactReason(''); setRefundAmount(''); setRefundDesc(''); };
@@ -4242,11 +4248,7 @@ const App: React.FC = () => {
       id: 'master', label: 'Master', icon: FiGrid,
       items: [
         { id: 'studentadd', icon: FiPlus, label: 'Student Add' },
-        { id: 'studentlist', icon: FiUsers, label: 'Student List' },
-        { id: 'deactivatestudent', icon: FiAlertTriangle, label: 'Deactivate Student' },
         { id: 'studentedit', icon: FiEdit2, label: 'Student Documents' },
-        { id: 'employees', icon: FiBriefcase, label: 'Employees' },
-        { id: 'equipments', icon: FiGrid, label: 'Equipments' },
         { id: 'schedule', icon: FiCalendar, label: 'Schedule' },
         { id: 'correction', icon: FiEdit2, label: 'Correction' },
         { id: 'import', icon: FiUpload, label: 'Import' },
@@ -4257,7 +4259,6 @@ const App: React.FC = () => {
       id: 'transactions', label: 'Transactions', icon: FiDollarSign,
       items: [
         { id: 'fees', icon: FiDollarSign, label: 'Fees & Billing' },
-        { id: 'feesbystudent', icon: FiUsers, label: 'Fees by Student' },
         { id: 'expenses', icon: FiTrendingDown, label: 'Expenses' },
       ],
     },
@@ -4267,7 +4268,14 @@ const App: React.FC = () => {
     },
     {
       id: 'reports', label: 'Reports', icon: FiPieChart,
-      items: [{ id: 'reports', icon: FiPieChart, label: 'Reports' }],
+      items: [
+        { id: 'reports', icon: FiPieChart, label: 'Reports' },
+        { id: 'studentlist', icon: FiUsers, label: 'Student List' },
+        { id: 'deactivatestudent', icon: FiAlertTriangle, label: 'Deactivate Student' },
+        { id: 'employees', icon: FiBriefcase, label: 'Employees' },
+        { id: 'equipments', icon: FiGrid, label: 'Equipments' },
+        { id: 'feesbystudent', icon: FiUsers, label: 'Fees by Student' },
+      ],
     },
   ];
   const isNavItemActive = (id: string) => activeTab === id;
@@ -4430,12 +4438,12 @@ const App: React.FC = () => {
         <div className="flex flex-col md:flex-row justify-between md:items-center mb-10 gap-4">
           <div>
             <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} key={`${activeTab}-title`}>
-              <h1 className="text-4xl font-bold bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent capitalize">{activeTab === 'feesbystudent' ? 'Fees by Student' : activeTab === 'schedule' ? 'Schedule / Timetable' : activeTab === 'correction' ? 'Correction / Re-sequence' : activeTab === 'studentedit' ? 'Student Document Edit' : activeTab === 'ai' ? 'AI Assistant' : activeTab === 'import' ? 'Import' : activeTab === 'studentadd' ? 'Student Add' : activeTab === 'studentlist' ? 'Student List' : activeTab === 'deactivatestudent' ? 'Deactivate Student' : activeTab}</h1>
+              <h1 className="text-4xl font-display font-extrabold tracking-tight bg-gradient-to-r from-white to-gray-400 bg-clip-text text-transparent capitalize">{activeTab === 'feesbystudent' ? 'Fees by Student' : activeTab === 'schedule' ? 'Schedule / Timetable' : activeTab === 'correction' ? 'Correction / Re-sequence' : activeTab === 'studentedit' ? 'Student Document Edit' : activeTab === 'ai' ? 'AI Assistant' : activeTab === 'import' ? 'Import' : activeTab === 'studentadd' ? 'Student Add' : activeTab === 'studentlist' ? 'Student List' : activeTab === 'deactivatestudent' ? 'Deactivate Student' : activeTab}</h1>
               <p className="text-gray-400 mt-2 flex items-center gap-2"><FiCalendar size={14} />{new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
             </motion.div>
           </div>
           <div className="flex items-center gap-4">
-            <button onClick={() => setUiTheme(uiTheme === 'blackblue' ? 'wrb' : uiTheme === 'wrb' ? 'neu' : 'blackblue')} className="flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 px-4 py-2 rounded-xl transition-all text-white font-semibold shadow-lg shadow-cyan-500/20" title="Switch UI theme">{uiTheme === 'blackblue' ? <FiMoon size={18} /> : uiTheme === 'wrb' ? <FiSun size={18} /> : <FiGrid size={18} />}{uiTheme === 'blackblue' ? 'Black Blue' : uiTheme === 'wrb' ? 'White Red Blue' : 'Soft UI'}</button>
+            <button onClick={() => setUiTheme(uiTheme === 'blackblue' ? 'wrb' : uiTheme === 'wrb' ? 'neu' : 'blackblue')} className="flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 px-4 py-2 rounded-xl transition-all text-white font-semibold shadow-lg shadow-cyan-500/20" title="Switch UI theme">{uiTheme === 'blackblue' ? <FiMoon size={18} /> : uiTheme === 'wrb' ? <FiSun size={18} /> : <FiGrid size={18} />}{uiTheme === 'blackblue' ? 'Dark Soft UI' : uiTheme === 'wrb' ? 'White Red Blue' : 'Soft UI'}</button>
             <button onClick={handleRefresh} disabled={refreshing} className="p-3 bg-[#1E1E1E] border border-gray-800 rounded-xl hover:border-cyan-500/50 transition-all disabled:opacity-50" title="Refresh"><FiRefreshCw size={20} className={refreshing ? 'animate-spin' : ''} /></button>
             <button onClick={exportFullReportPDF} className="flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 px-4 py-2 rounded-xl transition-all text-white font-semibold shadow-lg shadow-cyan-500/20" title="Export complete report"><FiFileText size={18} />Full Report</button>
             {!isReadOnly && (
@@ -4448,7 +4456,7 @@ const App: React.FC = () => {
         {!['studentadd', 'studentlist', 'deactivatestudent', 'feesbystudent', 'employees', 'equipments', 'attendance', 'reports', 'schedule', 'studentedit', 'ai', 'import'].includes(activeTab) && <div className="flex gap-2 mb-8 flex-wrap">{['week', 'month', 'quarter', 'year', 'all'].map(r => <button key={r} onClick={() => setTimeRange(r)} className={`px-5 py-2 rounded-xl border transition-all capitalize ${timeRange === r ? 'bg-cyan-500/20 border-cyan-500 text-cyan-400' : 'bg-[#1E1E1E] border-gray-800 text-gray-400 hover:border-cyan-500/50'}`}>{r}</button>)}</div>}
 
         <AnimatePresence mode="wait">
-        <motion.div key={activeTab} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }} transition={{ duration: 0.25, ease: 'easeOut' }}>
+        <motion.div key={`${activeTab}-${uiTheme}`} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -16 }} transition={{ duration: 0.25, ease: 'easeOut' }}>
 
         {/* ===== Attendance ===== */}
         {activeTab === 'attendance' && (
@@ -4526,6 +4534,7 @@ const App: React.FC = () => {
                       <td className="px-6 py-4">{!isReadOnly && <div className="flex gap-2"><button onClick={() => handlePayStudent(s)} className="text-emerald-400 hover:text-emerald-300 p-1 hover:bg-emerald-500/20 rounded" title="Pay Fee"><FiDollarSign size={18} /></button><button onClick={() => exportStudentIDCard(s)} className="text-emerald-400 hover:text-emerald-300 p-1 hover:bg-emerald-500/20 rounded" title="Download ID Card"><FiFileText size={18} /></button><button onClick={() => openEditModal(s, 'student')} className="text-cyan-400 hover:text-cyan-300 p-1 hover:bg-cyan-500/20 rounded" title="Edit Student"><FiEdit2 size={18} /></button><button onClick={() => handleDelete(s.id!, 'student')} className="text-red-400 hover:text-red-300 p-1 hover:bg-red-500/20 rounded" title="Delete Student"><FiTrash2 size={18} /></button></div>}{isReadOnly && <FiEye className="text-gray-600" size={16} />}</td>
                     </tr>
                   ))}
+                  {filteredStudentsForStudentTab.length === 0 && <tr><td colSpan={9} className="px-6 py-10 text-center text-gray-500">{students.length === 0 ? 'No students found. If you expect data, make sure PocketBase is running, then click Refresh.' : 'No students match your search or filter.'}</td></tr>}
                 </tbody>
               </table></div>
             </div>
@@ -4723,9 +4732,9 @@ const App: React.FC = () => {
                     <td className="px-6 py-4 font-mono text-cyan-400">{f.autoId}</td><td className="px-6 py-4 font-semibold">{f.studentName}</td><td className="px-6 py-4 font-semibold">₹{f.amount.toLocaleString()}</td><td className="px-6 py-4">{f.type}</td><td className="px-6 py-4 text-gray-400">{Boolean((f as any).emiEnabled) && <span className="mr-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-cyan-500/10 border border-cyan-500/40 text-cyan-400">EMI {(f as any).emiMonth || 1}/{(f as any).emiTotalMonths || '?'}</span>}{f.description || '-'}</td><td className="px-6 py-4 text-gray-400">{f.dueDate || '-'}</td>
                   <td className="px-6 py-4"><span className={`px-3 py-1 rounded-full text-xs font-semibold ${getEffectiveFeeStatus(f) === 'paid' ? 'bg-emerald-500/20 text-emerald-400' : getEffectiveFeeStatus(f) === 'pending' ? 'bg-yellow-500/20 text-yellow-400' : 'bg-red-500/20 text-red-400'}`}>{getEffectiveFeeStatus(f)}</span></td>
                   <td className="px-6 py-4">{f.billUrl && <button onClick={() => previewBill(f.billUrl!)} className="text-cyan-400 hover:text-cyan-300"><FiImage size={18} /></button>}</td>
-                  <td className="px-6 py-4">{!isReadOnly && <div className="flex gap-2"><button onClick={() => exportFeeInvoice(f)} className="text-emerald-400 hover:text-emerald-300 p-1 hover:bg-emerald-500/20 rounded" title="Download Invoice"><FiFileText size={18} /></button><button onClick={() => openEditModal(f, 'fee')} className="text-cyan-400 hover:text-cyan-300 p-1 hover:bg-cyan-500/20 rounded"><FiEdit2 size={18} /></button><button onClick={() => handleDelete(f.id!, 'fee')} className="text-red-400 hover:text-red-300 p-1 hover:bg-red-500/20 rounded"><FiTrash2 size={18} /></button></div>}{isReadOnly && <FiEye className="text-gray-600" size={16} />}</td>
+                  <td className="px-6 py-4">{!isReadOnly && <div className="flex gap-2"><button onClick={() => exportFeeInvoice(f)} className="text-emerald-400 hover:text-emerald-300 p-1 hover:bg-emerald-500/20 rounded" title="Download Invoice"><FiFileText size={18} /></button><button onClick={() => openEditModal(f, 'fee')} className="text-cyan-400 hover:text-cyan-300 p-1 hover:bg-cyan-500/20 rounded" title="Edit Fee"><FiEdit2 size={18} /></button><button onClick={() => handleDelete(f.id!, 'fee')} className="text-red-400 hover:text-red-300 p-1 hover:bg-red-500/20 rounded" title="Delete Fee"><FiTrash2 size={18} /></button></div>}{isReadOnly && <FiEye className="text-gray-600" size={16} />}</td>
                 </tr>
-              ))}</tbody>
+              ))}{fees.filter(f => { const matchSearch = f.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || f.autoId.toLowerCase().includes(searchTerm.toLowerCase()); if (!matchSearch) return false; if (!studentClassFilter) return true; const student = students.find(s => feeMatchesStudent(f, s)); return student?.class === studentClassFilter; }).length === 0 && <tr><td colSpan={9} className="px-6 py-10 text-center text-gray-500">{fees.length === 0 ? 'No fee records found. If you expect data, make sure PocketBase is running, then click Refresh.' : 'No fee records match your search or filter.'}</td></tr>}</tbody>
             </table></div></div>
             {fees.filter(f => { const matchSearch = f.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || f.autoId.toLowerCase().includes(searchTerm.toLowerCase()); if (!matchSearch) return false; if (!studentClassFilter) return true; const student = students.find(s => feeMatchesStudent(f, s)); return student?.class === studentClassFilter; }).length > 5 && <div className="text-center"><p className="text-gray-400 text-sm mb-3">{showAllFees ? 'Showing all' : `Showing 5 of ${fees.filter(f => { const matchSearch = f.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || f.autoId.toLowerCase().includes(searchTerm.toLowerCase()); if (!matchSearch) return false; if (!studentClassFilter) return true; const student = students.find(s => feeMatchesStudent(f, s)); return student?.class === studentClassFilter; }).length}`}</p><button onClick={() => setShowAllFees(!showAllFees)} className="px-6 py-2 bg-[#1E1E1E] border border-gray-800 hover:border-cyan-500/50 rounded-xl text-cyan-400">{showAllFees ? 'Show Less' : `View All ${fees.filter(f => { const matchSearch = f.studentName.toLowerCase().includes(searchTerm.toLowerCase()) || f.autoId.toLowerCase().includes(searchTerm.toLowerCase()); if (!matchSearch) return false; if (!studentClassFilter) return true; const student = students.find(s => feeMatchesStudent(f, s)); return student?.class === studentClassFilter; }).length}`}</button></div>}
           </div>
@@ -4884,7 +4893,7 @@ const App: React.FC = () => {
                       <option value="teacher">Teacher</option>
                     </select>
                   </div>
-                  {equipmentPersonTypeFilter === 'student' && <div className="flex-[2]"><label className="text-xs text-cyan-400">Select Student</label><select value={equipmentPersonIdFilter} onChange={e => setEquipmentPersonIdFilter(e.target.value)} className="w-full mt-1 p-3 bg-gray-800 rounded-lg border border-gray-700 text-white"><option value="">-- Select Student --</option>{students.map(s => <option key={s.id} value={s.autoId}>{s.class} | {s.autoId} - {s.name}</option>)}</select></div>}
+                  {equipmentPersonTypeFilter === 'student' && <div className="flex-[2]"><label className="text-xs text-cyan-400">Select Student</label><select value={equipmentPersonIdFilter} onChange={e => setEquipmentPersonIdFilter(e.target.value)} className="w-full mt-1 p-3 bg-gray-800 rounded-lg border border-gray-700 text-white"><option value="">-- Select Student --</option>{students.filter(s => !isDeactivatedStudent(s)).map(s => <option key={s.id} value={s.autoId}>{s.class} | {s.autoId} - {s.name}</option>)}</select></div>}
                   {equipmentPersonTypeFilter === 'teacher' && <div className="flex-[2]"><label className="text-xs text-cyan-400">Select Teacher</label><select value={equipmentPersonIdFilter} onChange={e => setEquipmentPersonIdFilter(e.target.value)} className="w-full mt-1 p-3 bg-gray-800 rounded-lg border border-gray-700 text-white"><option value="">-- Select Teacher --</option>{employees.map(emp => <option key={emp.id} value={emp.autoId}>{emp.autoId} - {emp.name} ({emp.role})</option>)}</select></div>}
                 </div>
                 {equipmentPersonIdFilter && <div className="mt-5">{selectedPersonEquipments.length > 0 ? <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-xl p-4"><p className="text-emerald-400 font-bold">{selectedEquipmentPerson?.name || 'Selected person'} has {selectedPersonEquipments.length} equipment item(s).</p><div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 mt-4">{selectedPersonEquipments.map(eq => { const Icon = getEquipmentIcon(eq.assignedToType); return <div key={eq.id} className="bg-gray-800/70 border border-gray-700 rounded-xl p-4"><div className="flex items-center gap-3"><div className="p-2 bg-cyan-500/20 rounded-lg"><Icon className="text-cyan-400" size={18} /></div><div><p className="font-semibold text-white">{eq.name}</p><p className="text-xs text-cyan-400 font-mono">{eq.autoId}</p><p className="text-xs text-gray-400">Qty: {eq.quantity} • {eq.condition}</p></div></div></div>; })}</div></div> : <div className="bg-red-500/10 border border-red-500/30 rounded-xl p-4"><p className="text-red-400 font-bold">{selectedEquipmentPerson?.name || 'Selected person'} has no equipment assigned.</p></div>}</div>}
@@ -4902,9 +4911,9 @@ const App: React.FC = () => {
                   <td className="px-6 py-4"><span className={`px-2 py-1 rounded text-xs font-semibold ${eq.condition === 'New' || eq.condition === 'Good' ? 'bg-emerald-500/20 text-emerald-400' : eq.condition === 'Repair Needed' ? 'bg-yellow-500/20 text-yellow-400' : 'bg-red-500/20 text-red-400'}`}>{eq.condition}</span></td>
                   <td className="px-6 py-4 font-semibold text-yellow-400">₹{((eq.value || 0) * (eq.quantity || 1)).toLocaleString()}</td>
                   <td className="px-6 py-4"><span className={`px-3 py-1 rounded-full text-xs font-semibold ${eq.status === 'Available' ? 'bg-cyan-500/20 text-cyan-400' : eq.status === 'Assigned' ? 'bg-emerald-500/20 text-emerald-400' : eq.status === 'Pending' || ((eq.assignedToType === 'student' || eq.assignedToType === 'teacher') && !eq.assignedToId) ? 'bg-yellow-500/20 text-yellow-400' : eq.status === 'In Repair' ? 'bg-orange-500/20 text-orange-400' : 'bg-gray-500/20 text-gray-400'}`}>{(eq.status === 'Pending' || ((eq.assignedToType === 'student' || eq.assignedToType === 'teacher') && !eq.assignedToId)) ? 'Pending' : eq.status}</span></td>
-                  <td className="px-6 py-4">{!isReadOnly && <div className="flex gap-2"><button onClick={() => openEditModal(eq, 'equipment')} className="text-cyan-400 hover:text-cyan-300 p-1 hover:bg-cyan-500/20 rounded"><FiEdit2 size={18} /></button><button onClick={() => handleDelete(eq.id!, 'equipment')} className="text-red-400 hover:text-red-300 p-1 hover:bg-red-500/20 rounded"><FiTrash2 size={18} /></button></div>}{isReadOnly && <FiEye className="text-gray-600" size={16} />}</td>
+                  <td className="px-6 py-4">{!isReadOnly && <div className="flex gap-2"><button onClick={() => openEditModal(eq, 'equipment')} className="text-cyan-400 hover:text-cyan-300 p-1 hover:bg-cyan-500/20 rounded" title="Edit Equipment"><FiEdit2 size={18} /></button><button onClick={() => handleDelete(eq.id!, 'equipment')} className="text-red-400 hover:text-red-300 p-1 hover:bg-red-500/20 rounded" title="Delete Equipment"><FiTrash2 size={18} /></button></div>}{isReadOnly && <FiEye className="text-gray-600" size={16} />}</td>
                 </tr>
-              ); })}</tbody>
+              ); })}{equipments.filter(eq => (eq.name || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (eq.autoId || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (eq.category || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (eq.assignedToName || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (eq.assignedToType || '').toLowerCase().includes((searchTerm || '').toLowerCase())).length === 0 && <tr><td colSpan={8} className="px-6 py-10 text-center text-gray-500">{equipments.length === 0 ? 'No equipment records found. If you expect data, make sure PocketBase is running, then click Refresh.' : 'No equipment matches your search.'}</td></tr>}</tbody>
             </table></div></div>
           </div>
         )}
@@ -4930,9 +4939,9 @@ const App: React.FC = () => {
                   <td className="px-6 py-4">{e.paidTo}{e.employeeId && <span className="ml-2 text-xs text-cyan-400">🔗 Linked</span>}</td><td className="px-6 py-4 text-gray-400 hidden md:table-cell">{e.salaryMonth ? <span>{e.salaryMonth}{e.date && <span className="ml-1 text-xs text-gray-600">({e.date})</span>}</span> : e.date}</td>
                   <td className="px-6 py-4"><span className={`px-3 py-1 rounded-full text-xs font-semibold ${e.status === 'paid' ? 'bg-emerald-500/20 text-emerald-400' : 'bg-yellow-500/20 text-yellow-400'}`}>{e.status}</span></td>
                   <td className="px-6 py-4">{e.billUrl && <button onClick={() => previewBill(e.billUrl!)} className="text-cyan-400 hover:text-cyan-300"><FiImage size={18} /></button>}</td>
-                  <td className="px-6 py-4">{!isReadOnly && <div className="flex gap-2"><button onClick={() => openEditModal(e, 'expense')} className="text-cyan-400 hover:text-cyan-300 p-1 hover:bg-cyan-500/20 rounded"><FiEdit2 size={18} /></button><button onClick={() => handleDelete(e.id!, 'expense')} className="text-red-400 hover:text-red-300 p-1 hover:bg-red-500/20 rounded"><FiTrash2 size={18} /></button></div>}{isReadOnly && <FiEye className="text-gray-600" size={16} />}</td>
+                  <td className="px-6 py-4">{!isReadOnly && <div className="flex gap-2"><button onClick={() => openEditModal(e, 'expense')} className="text-cyan-400 hover:text-cyan-300 p-1 hover:bg-cyan-500/20 rounded" title="Edit Expense"><FiEdit2 size={18} /></button><button onClick={() => handleDelete(e.id!, 'expense')} className="text-red-400 hover:text-red-300 p-1 hover:bg-red-500/20 rounded" title="Delete Expense"><FiTrash2 size={18} /></button></div>}{isReadOnly && <FiEye className="text-gray-600" size={16} />}</td>
                 </tr>
-              ))}</tbody>
+              ))}{expenses.filter(e => (!expenseCategoryFilter || e.category === expenseCategoryFilter) && ((e.description || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.autoId || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.category || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.paidTo || '').toLowerCase().includes((searchTerm || '').toLowerCase()))).length === 0 && <tr><td colSpan={8} className="px-6 py-10 text-center text-gray-500">{expenses.length === 0 ? 'No expenses found. If you expect data, make sure PocketBase is running, then click Refresh.' : 'No expenses match your search or filter.'}</td></tr>}</tbody>
             </table></div></div>
             {expenses.filter(e => (!expenseCategoryFilter || e.category === expenseCategoryFilter) && ((e.description || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.autoId || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.category || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.paidTo || '').toLowerCase().includes((searchTerm || '').toLowerCase()))).length > 5 && <div className="text-center"><p className="text-gray-400 text-sm mb-3">{showAllExpenses ? 'Showing all' : `Showing 5 of ${expenses.filter(e => (!expenseCategoryFilter || e.category === expenseCategoryFilter) && ((e.description || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.autoId || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.category || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.paidTo || '').toLowerCase().includes((searchTerm || '').toLowerCase()))).length}`}</p><button onClick={() => setShowAllExpenses(!showAllExpenses)} className="px-6 py-2 bg-[#1E1E1E] border border-gray-800 hover:border-cyan-500/50 rounded-xl text-cyan-400">{showAllExpenses ? 'Show Less' : `View All ${expenses.filter(e => (!expenseCategoryFilter || e.category === expenseCategoryFilter) && ((e.description || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.autoId || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.category || '').toLowerCase().includes((searchTerm || '').toLowerCase()) || (e.paidTo || '').toLowerCase().includes((searchTerm || '').toLowerCase()))).length}`}</button></div>}
           </div>
@@ -5286,14 +5295,22 @@ const App: React.FC = () => {
         )}
 
         {activeTab === 'import' && (
-          <ImportSection
-            packages={packages}
-            classes={classes}
-            isReadOnly={isReadOnly}
-            showNotification={showNotification}
-            setImportProgress={setImportProgress}
-            loadData={loadData}
-          />
+          <div className="space-y-6">
+            <FirebaseImport
+              isReadOnly={isReadOnly}
+              showNotification={showNotification}
+              setImportProgress={setImportProgress}
+              loadData={loadData}
+            />
+            <ImportSection
+              packages={packages}
+              classes={classes}
+              isReadOnly={isReadOnly}
+              showNotification={showNotification}
+              setImportProgress={setImportProgress}
+              loadData={loadData}
+            />
+          </div>
         )}
         </motion.div>
         </AnimatePresence>
@@ -5661,38 +5678,40 @@ const CorrectionSection: React.FC<CorrectionSectionProps> = ({
             <tbody>
               {items.length === 0 ? (
                 <tr><td colSpan={entityType === 'students' ? 7 : 4} className="px-4 py-12 text-center text-gray-500">No records found.</td></tr>
-              ) : displayItems.map((item, i) => (
+              ) : displayItems.map((item, i) => {
+                const ri = items.indexOf(item);
+                return (
                 <tr key={item.firestoreId || i}
                   draggable
-                  onDragStart={() => handleDragStart(items.indexOf(item))}
+                  onDragStart={() => handleDragStart(ri)}
                   onDragOver={handleDragOver}
-                  onDrop={() => handleDrop(items.indexOf(item))}
+                  onDrop={() => handleDrop(ri)}
                   className={`border-t border-gray-800 transition cursor-grab active:cursor-grabbing ${
                     selectedIds.has(item.firestoreId) ? 'bg-cyan-500/5' : 'hover:bg-gray-800/30'
-                  } ${dragIndex === items.indexOf(item) ? 'opacity-50' : ''}`}>
+                  } ${dragIndex === ri ? 'opacity-50' : ''}`}>
                   {filterable && (
                     <td className="px-2 py-3">
                       <input type="checkbox" checked={selectedIds.has(item.firestoreId)}
                         onChange={() => toggleSelect(item.firestoreId)} className="accent-cyan-500 w-4 h-4 cursor-pointer" />
                     </td>
                   )}
-                  <td className="px-4 py-3 text-gray-400 font-mono text-sm">{items.indexOf(item) + 1}</td>
+                  <td className="px-4 py-3 text-gray-400 font-mono text-sm">{ri + 1}</td>
                   <td className="px-4 py-3">
                     <div className="flex gap-1">
-                      <button onClick={() => moveItem(i, -1)} disabled={i === 0}
+                      <button onClick={() => moveItem(ri, -1)} disabled={ri === 0} title="Move up" aria-label={`Move ${item.name || 'row'} up`}
                         className="p-1.5 text-gray-400 hover:text-white hover:bg-gray-700 rounded disabled:opacity-20 disabled:cursor-not-allowed">
                         <FiChevronUp size={16} />
                       </button>
-                      <button onClick={() => moveItem(i, 1)} disabled={i === items.length - 1}
+                      <button onClick={() => moveItem(ri, 1)} disabled={ri === items.length - 1} title="Move down" aria-label={`Move ${item.name || 'row'} down`}
                         className="p-1.5 text-gray-400 hover:text-white hover:bg-gray-700 rounded disabled:opacity-20 disabled:cursor-not-allowed">
                         <FiChevronDown size={16} />
                       </button>
                     </div>
                   </td>
                   <td className="px-4 py-3">
-                    <input value={item.autoId} onChange={e => updateField(i, 'autoId', e.target.value)}
+                    <input value={item.autoId} onChange={e => updateField(ri, 'autoId', e.target.value)}
                       className={`w-full p-2 bg-gray-800 rounded-lg border text-white font-mono text-sm focus:outline-none ${
-                        items.some((x: any, xi: number) => xi !== i && x.autoId === item.autoId && item.autoId !== '')
+                        items.some((x: any, xi: number) => xi !== ri && x.autoId === item.autoId && item.autoId !== '')
                           ? 'border-red-500 text-red-400'
                           : 'border-gray-700 focus:border-cyan-500'
                       }`} />
@@ -5700,21 +5719,22 @@ const CorrectionSection: React.FC<CorrectionSectionProps> = ({
                   {entityType === 'students' && (
                     <>
                       <td className="px-4 py-3">
-                        <select value={item.class || ''} onChange={e => updateField(i, 'class', e.target.value)}
+                        <select value={item.class || ''} onChange={e => updateField(ri, 'class', e.target.value)}
                           className="w-full p-2 bg-gray-800 rounded-lg border border-gray-700 text-white text-sm focus:outline-none focus:border-cyan-500">
                           <option value="">— Select Class —</option>
                           {allClasses.map(c => <option key={c} value={c}>{c}</option>)}
                         </select>
                       </td>
                       <td className="px-4 py-3">
-                        <input value={item.rollNumber} onChange={e => updateField(i, 'rollNumber', e.target.value)}
+                        <input value={item.rollNumber} onChange={e => updateField(ri, 'rollNumber', e.target.value)}
                           className="w-full p-2 bg-gray-800 rounded-lg border border-gray-700 text-white text-sm focus:outline-none focus:border-cyan-500" />
                       </td>
                     </>
                   )}
                   <td className="px-4 py-3 text-white text-sm">{item.name || '—'}</td>
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

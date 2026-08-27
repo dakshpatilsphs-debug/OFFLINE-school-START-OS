@@ -189,6 +189,7 @@ export const ImportSection: React.FC<ImportSectionProps> = ({
   const [aiUsed, setAiUsed] = useState(false);
   const [fileName, setFileName] = useState('');
   const [importing, setImporting] = useState(false);
+  const [dragging, setDragging] = useState(false);
 
   const sheet = sheets[sheetIdx] || null;
   const schema = type ? SCHEMA_BY_TYPE[type] : null;
@@ -239,10 +240,7 @@ export const ImportSection: React.FC<ImportSectionProps> = ({
     return map;
   };
 
-  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    e.target.value = '';
+  const processFile = (file: File) => {
     setFileName(file.name);
     const reader = new FileReader();
     reader.onload = async (evt) => {
@@ -274,6 +272,22 @@ export const ImportSection: React.FC<ImportSectionProps> = ({
       }
     };
     reader.readAsArrayBuffer(file);
+  };
+
+  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    processFile(file);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    if (importing || isReadOnly) return;
+    const file = Array.from(e.dataTransfer.files || []).find(f => /\.(xlsx|xls|csv)$/i.test(f.name));
+    if (!file) { showNotification('Please drop an .xlsx, .xls or .csv file', 'error'); return; }
+    processFile(file);
   };
 
   const handleSheetChange = (idx: number) => {
@@ -638,6 +652,11 @@ export const ImportSection: React.FC<ImportSectionProps> = ({
     const mapped = Object.keys(rev).length;
     if (mapped === 0) { showNotification('Map at least one column before importing', 'error'); return; }
 
+    const upsertNote = (type === 'attendance' || type === 'holidays' || type === 'timetable')
+      ? ' Rows with the same key as existing records will OVERWRITE them.'
+      : '';
+    if (!confirm(`Import ${sheet.rows.length} row(s) into "${SCHEMA_BY_TYPE[type].label}"?${upsertNote}`)) return;
+
     setImporting(true);
     setImportProgress({ active: true, current: 0, total: sheet.rows.length, status: `Importing ${SCHEMA_BY_TYPE[type].label}...`, success: 0, failed: 0 });
 
@@ -645,6 +664,9 @@ export const ImportSection: React.FC<ImportSectionProps> = ({
     let failed = 0;
     const errors: string[] = [];
     const ref = await loadRef();
+    if (ref.students.length === 0 && ref.employees.length === 0 && !['students', 'employees'].includes(type)) {
+      showNotification('Warning: reference data could not be loaded — name lookups may produce blank IDs. Is PocketBase running?', 'error');
+    }
     const baseSeq = await getNextSequentialId(type);
     const classRollCounts: Record<string, number> = {};
     ref.students.forEach((s: any) => { const c = s.class || ''; classRollCounts[c] = (classRollCounts[c] || 0) + 1; });
@@ -670,7 +692,7 @@ export const ImportSection: React.FC<ImportSectionProps> = ({
     if (failed === 0) {
       showNotification(`Successfully imported ${success} records`, 'success');
     } else {
-      showNotification(`Imported ${success}/${sheet.rows.length}. ${failed} failed.`, 'error');
+      showNotification(`Imported ${success}/${sheet.rows.length}. ${failed} failed. First issues: ${errors.slice(0, 3).join(' | ')}${errors.length > 3 ? ` (+${errors.length - 3} more)` : ''}`, 'error');
       console.log('Import errors:', errors);
     }
     setTimeout(() => setImportProgress({ active: false, current: 0, total: 0, status: '', success: 0, failed: 0 }), 2500);
@@ -690,13 +712,18 @@ export const ImportSection: React.FC<ImportSectionProps> = ({
       <div className="bg-[#1E1E1E] border border-gray-800 rounded-2xl p-6">
         <h3 className="font-bold text-lg mb-1 flex items-center gap-2"><span className="w-6 h-6 rounded-full bg-cyan-500/20 text-cyan-400 text-xs flex items-center justify-center font-bold">1</span>Upload Spreadsheet</h3>
         <p className="text-gray-400 text-sm mb-4">Upload an Excel (.xlsx / .xls) or CSV file. Every non-empty sheet is parsed and detected automatically.</p>
-        <label className="flex items-center justify-center gap-3 border-2 border-dashed border-gray-700 hover:border-cyan-500/60 rounded-xl p-8 cursor-pointer transition-all bg-gray-900/40">
+        <label
+          onDragOver={e => { e.preventDefault(); setDragging(true); }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={handleDrop}
+          className={`flex items-center justify-center gap-3 border-2 border-dashed rounded-xl p-8 cursor-pointer transition-all bg-gray-900/40 ${dragging ? 'border-cyan-500 bg-cyan-500/10' : 'border-gray-700 hover:border-cyan-500/60'}`}
+        >
           <FiUpload size={22} className="text-cyan-400" />
           <div>
-            <div className="font-semibold">{fileName || 'Choose a file'}</div>
+            <div className="font-semibold">{fileName || 'Choose a file or drag & drop it here'}</div>
             <div className="text-xs text-gray-500">Maximum one file at a time</div>
           </div>
-          <input type="file" accept=".xlsx,.xls,.csv" onChange={handleFile} className="hidden" />
+          <input type="file" accept=".xlsx,.xls,.csv" onChange={handleFile} className="hidden" aria-label="Upload spreadsheet" />
         </label>
         {sheets.length > 1 && (
           <div className="mt-4">
@@ -764,7 +791,7 @@ export const ImportSection: React.FC<ImportSectionProps> = ({
                             {schema.fields.map(f => <option key={f.field} value={f.field}>{f.field}{f.aliases[0] ? ` (${f.aliases[0]})` : ''}</option>)}
                           </select>
                         </td>
-                        <td className="py-2 text-gray-400 max-w-64 truncate">{String(sheet.rows[0]?.[h] ?? '').slice(0, 40) || '—'}</td>
+                        <td className="py-2 text-gray-400 max-w-64 truncate" title={String(sheet.rows[0]?.[h] ?? '')}>{String(sheet.rows[0]?.[h] ?? '').slice(0, 40) || '—'}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -793,7 +820,7 @@ export const ImportSection: React.FC<ImportSectionProps> = ({
                   <tbody>
                     {sheet.rows.slice(0, 3).map((r, i) => (
                       <tr key={i} className="border-b border-gray-800/60">
-                        {sheet.headers.map(h => <td key={h} className="py-2 pr-4 text-gray-300 max-w-40 truncate">{String(r[h] ?? '').slice(0, 30) || '—'}</td>)}
+                        {sheet.headers.map(h => <td key={h} className="py-2 pr-4 text-gray-300 max-w-40 truncate" title={String(r[h] ?? '')}>{String(r[h] ?? '').slice(0, 30) || '—'}</td>)}
                       </tr>
                     ))}
                   </tbody>
@@ -804,10 +831,10 @@ export const ImportSection: React.FC<ImportSectionProps> = ({
               <button onClick={runImport} disabled={importing || isReadOnly || !type || mappedCount === 0} className="flex items-center gap-2 bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white px-6 py-3 rounded-xl font-semibold shadow-lg shadow-cyan-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-all">
                 <FiCheck size={18} /> {importing ? 'Importing…' : `Import ${sheet.rows.length} rows`}
               </button>
-              <button onClick={downloadSample} className="flex items-center gap-2 px-5 py-3 bg-[#2A2A2A] border border-gray-700 hover:border-cyan-500/50 rounded-xl text-sm transition-all">
+              <button onClick={downloadSample} disabled={!type} title={type ? 'Download a sample template' : 'Select a sheet type first'} className="flex items-center gap-2 px-5 py-3 bg-[#2A2A2A] border border-gray-700 hover:border-cyan-500/50 rounded-xl text-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed">
                 <FiDownload size={16} /> Download {type ? SCHEMA_BY_TYPE[type].label : ''} sample
               </button>
-              <button onClick={() => { setSheets([]); setType(null); setColumnMap({}); setFileName(''); setAiUsed(false); }} className="flex items-center gap-2 px-5 py-3 bg-[#2A2A2A] border border-gray-700 hover:border-red-500/50 rounded-xl text-sm transition-all">
+              <button onClick={() => { if (importing) return; setSheets([]); setType(null); setColumnMap({}); setFileName(''); setAiUsed(false); }} disabled={importing} title={importing ? 'Cannot clear while importing' : 'Clear the loaded file'} className="flex items-center gap-2 px-5 py-3 bg-[#2A2A2A] border border-gray-700 hover:border-red-500/50 rounded-xl text-sm transition-all disabled:opacity-40 disabled:cursor-not-allowed">
                 <FiX size={16} /> Clear file
               </button>
             </div>

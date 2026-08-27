@@ -385,6 +385,7 @@ export const AttendanceSection: React.FC<AttendanceProps> = ({
       dayCols.reverse();
 
       totalCells += Math.max(0, (aoa.length - headerRowIdx - 1) * dayCols.length);
+      setAttImport(p => ({ ...p, total: Math.max(totalCells, 1) }));
 
       for (let i = headerRowIdx + 1; i < aoa.length; i++) {
         const row = aoa[i] || [];
@@ -418,7 +419,7 @@ export const AttendanceSection: React.FC<AttendanceProps> = ({
     if (failed === 0) {
       showNotification(`Imported ${success} attendance record(s) across ${sheets.length} month(s)`, 'success');
     } else {
-      showNotification(`Imported ${success} records, ${failed} failed across ${sheets.length} month(s).`, 'error');
+      showNotification(`Imported ${success} records, ${failed} failed across ${sheets.length} month(s). First issues: ${errors.slice(0, 3).join(' | ')}${errors.length > 3 ? ` (+${errors.length - 3} more)` : ''}`, 'error');
       console.log('Monthly grid import errors:', errors);
     }
     setTimeout(() => setAttImport({ active: false, current: 0, total: 0, status: '', success: 0, failed: 0 }), 2500);
@@ -990,7 +991,7 @@ export const AttendanceSection: React.FC<AttendanceProps> = ({
         if (failed === 0) {
           showNotification(`Imported ${success} attendance record(s)`, 'success');
         } else {
-          showNotification(`Imported ${success}/${rows.length}. ${failed} failed.`, 'error');
+          showNotification(`Imported ${success}/${rows.length}. ${failed} failed. First issues: ${errors.slice(0, 3).join(' | ')}${errors.length > 3 ? ` (+${errors.length - 3} more)` : ''}`, 'error');
           console.log('Attendance import errors:', errors);
         }
         setTimeout(() => setAttImport({ active: false, current: 0, total: 0, status: '', success: 0, failed: 0 }), 2500);
@@ -1113,7 +1114,7 @@ export const AttendanceSection: React.FC<AttendanceProps> = ({
                     <div className="flex items-center gap-3 mb-3 flex-wrap">
                       <span className="text-xs text-gray-400">Salary:</span>
                       <button type="button" onClick={() => { setSalaryType('new'); setEditMonthSalary(false); }} className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${salaryType === 'new' ? 'bg-cyan-500 text-white' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>New (₹{selectedEmployee.salary?.toLocaleString()})</button>
-                      <button type="button" onClick={() => { setSalaryType('old'); setSelectedMonthlyEmployeeId(''); }} className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${salaryType === 'old' ? 'bg-yellow-500 text-black' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>Old</button>
+                      <button type="button" onClick={() => { setSalaryType('old'); setEditMonthSalary(false); }} className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${salaryType === 'old' ? 'bg-yellow-500 text-black' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}>Old</button>
                       {salaryType === 'old' && !editMonthSalary && (
                         <button type="button" onClick={() => { const cur = selectedEmployee.monthSalary?.[selectedDate.substring(0, 7)]; setMonthSalaryInput(String(cur ?? selectedEmployee.oldSalary ?? selectedEmployee.salary ?? '')); setEditMonthSalary(true); }} className="px-3 py-1.5 rounded-lg text-xs font-bold bg-yellow-500/20 text-yellow-400 border border-yellow-500/40 hover:bg-yellow-500/30 transition">Update Salary for Month</button>
                       )}
@@ -1289,7 +1290,7 @@ export const AttendanceSection: React.FC<AttendanceProps> = ({
                 <button
                   onClick={() => {
                     const n = parseInt(clQuotaInput);
-                    if (isNaN(n) || n < 0) return;
+                    if (isNaN(n) || n < 0 || n > 365) { showNotification('CL quota must be a number between 0 and 365', 'error'); return; }
                     setClQuota(n);
                     localStorage.setItem('clQuota', String(n));
                     setClQuotaEdit(false);
@@ -1504,7 +1505,7 @@ export const AttendanceSection: React.FC<AttendanceProps> = ({
                       <td className="px-6 py-3 text-gray-400">{new Date(h.date).toLocaleDateString('en-US', { weekday: 'long' })}</td>
                       <td className="px-6 py-3 font-semibold">{h.name}</td>
                       <td className="px-6 py-3"><span className={`px-2 py-1 rounded text-xs font-semibold ${h.type === 'sunday' ? 'bg-purple-500/20 text-purple-400' : 'bg-yellow-500/20 text-yellow-400'}`}>{h.type === 'sunday' ? 'Auto (Sunday)' : 'Manual'}</span></td>
-                      <td className="px-6 py-3">{!isReadOnly && h.type === 'manual' && <button onClick={() => handleDeleteHoliday(h.id!)} className="text-red-400 hover:text-red-300 p-1 hover:bg-red-500/20 rounded"><FiTrash2 size={16} /></button>}{isReadOnly && <FiEye className="text-gray-600" size={14} />}</td>
+                      <td className="px-6 py-3">{!isReadOnly && h.type === 'manual' && <button onClick={() => handleDeleteHoliday(h.id!)} title={`Delete holiday ${h.name}`} aria-label={`Delete holiday ${h.name}`} className="text-red-400 hover:text-red-300 p-1 hover:bg-red-500/20 rounded"><FiTrash2 size={16} /></button>}{isReadOnly && <FiEye className="text-gray-600" size={14} />}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -1521,7 +1522,7 @@ export const AttendanceSection: React.FC<AttendanceProps> = ({
           <div className="relative bg-[#1E1E1E] rounded-2xl border border-gray-800 w-full max-w-md p-6 shadow-2xl">
             <div className="flex items-center justify-between mb-5">
               <h3 className="text-lg font-bold flex items-center gap-2"><FiDollarSign className="text-emerald-400" /> Direct Pay</h3>
-              <button onClick={() => !directPaying && setDirectPay(null)} className="p-2 hover:bg-gray-800 rounded-lg text-gray-400"><FiX size={18} /></button>
+              <button onClick={() => !directPaying && setDirectPay(null)} aria-label="Close direct pay" className="p-2 hover:bg-gray-800 rounded-lg text-gray-400"><FiX size={18} /></button>
             </div>
             <div className="space-y-4">
               <div>

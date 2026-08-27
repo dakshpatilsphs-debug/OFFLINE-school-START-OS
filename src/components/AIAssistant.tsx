@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { FiX, FiSend, FiPaperclip, FiUser, FiCpu } from 'react-icons/fi';
+import { FiX, FiSend, FiPaperclip, FiUser, FiCpu, FiSquare } from 'react-icons/fi';
 import type { ChatMessage, AttachmentContent } from '../types/ai';
 
 const OPENROUTER_KEY = import.meta.env.VITE_OPENROUTER_KEY || '';
@@ -28,6 +28,7 @@ const AIAssistant: React.FC<AIAssistantProps> = ({ variant = 'floating' }) => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -57,6 +58,9 @@ const AIAssistant: React.FC<AIAssistantProps> = ({ variant = 'floating' }) => {
     }
 
     setAttachments(prev => [...prev, ...newAttachments].slice(0, 3));
+    if (newAttachments.some(a => !a.mime.startsWith('image/'))) {
+      setError('Note: only images are analyzed by the AI — PDF/video attachments are kept locally but not sent.');
+    }
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -116,9 +120,12 @@ const AIAssistant: React.FC<AIAssistantProps> = ({ variant = 'floating' }) => {
 
     try {
       const openRouterMessages = buildMessages();
+      const controller = new AbortController();
+      abortRef.current = controller;
 
       const res = await fetch(OPENROUTER_URL, {
         method: 'POST',
+        signal: controller.signal,
         headers: {
           'Content-Type': 'application/json',
           'Authorization': `Bearer ${OPENROUTER_KEY}`,
@@ -151,6 +158,14 @@ const AIAssistant: React.FC<AIAssistantProps> = ({ variant = 'floating' }) => {
       };
       setMessages(prev => [...prev, assistantMessage]);
     } catch (err: any) {
+      if (err?.name === 'AbortError') {
+        setMessages(prev => [...prev, {
+          id: nextId(),
+          role: 'error',
+          content: 'Generation stopped.',
+          timestamp: new Date(),
+        }]);
+      } else {
       console.error('AI Assistant error:', err);
       setMessages(prev => [...prev, {
         id: nextId(),
@@ -158,7 +173,9 @@ const AIAssistant: React.FC<AIAssistantProps> = ({ variant = 'floating' }) => {
         content: err?.message || 'Failed to get response',
         timestamp: new Date(),
       }]);
+      }
     } finally {
+      abortRef.current = null;
       setLoading(false);
       textareaRef.current?.focus();
     }
@@ -167,7 +184,7 @@ const AIAssistant: React.FC<AIAssistantProps> = ({ variant = 'floating' }) => {
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      sendMessage();
+      if (!loading) sendMessage();
     }
   };
 
@@ -187,7 +204,7 @@ const AIAssistant: React.FC<AIAssistantProps> = ({ variant = 'floating' }) => {
           <p className="text-[10px] text-gray-400 truncate">Gemma via OpenRouter</p>
         </div>
         {!isPage && (
-          <button onClick={() => setOpen(false)} className="text-gray-400 hover:text-white transition p-1 shrink-0">
+          <button onClick={() => setOpen(false)} aria-label="Close AI assistant" className="text-gray-400 hover:text-white transition p-1 shrink-0">
             <FiX size={18} />
           </button>
         )}
@@ -274,7 +291,7 @@ const AIAssistant: React.FC<AIAssistantProps> = ({ variant = 'floating' }) => {
             <span key={i} className="flex items-center gap-1.5 bg-gray-800/80 rounded-lg px-2.5 py-1 text-xs text-gray-300">
               {att.mime.startsWith('image/') ? '📷' : att.mime === 'application/pdf' ? '📄' : '🎥'}
               <span className="truncate max-w-[100px]">{att.originalName}</span>
-              <button onClick={() => removeAttachment(i)} className="text-gray-500 hover:text-red-400 ml-0.5">
+              <button onClick={() => removeAttachment(i)} aria-label={`Remove attachment ${att.originalName}`} className="text-gray-500 hover:text-red-400 ml-0.5">
                 <FiX size={12} />
               </button>
             </span>
@@ -287,12 +304,13 @@ const AIAssistant: React.FC<AIAssistantProps> = ({ variant = 'floating' }) => {
         <div className="flex items-end gap-2">
           <button
             onClick={() => fileInputRef.current?.click()}
+            aria-label="Attach file"
             className="p-2.5 text-gray-400 hover:text-cyan-400 hover:bg-gray-800/60 rounded-xl transition shrink-0 mb-0.5"
-            title="Attach file"
+            title="Attach file (only images are analyzed)"
           >
             <FiPaperclip size={18} />
           </button>
-          <input ref={fileInputRef} type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf,.mp4,.mpeg,.mov,.webm" onChange={handleFileSelect} className="hidden" />
+          <input ref={fileInputRef} type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf,.mp4,.mpeg,.mov,.webm" onChange={handleFileSelect} className="hidden" aria-label="Attach files" />
 
           <div className="flex-1 flex items-end gap-2">
             <textarea
@@ -302,14 +320,17 @@ const AIAssistant: React.FC<AIAssistantProps> = ({ variant = 'floating' }) => {
               onKeyDown={handleKeyDown}
               placeholder="Ask anything..."
               rows={1}
+              aria-label="Message"
               className="flex-1 bg-gray-800/80 border border-gray-700/50 rounded-xl px-4 py-2.5 text-sm text-white placeholder-gray-500 resize-none focus:outline-none focus:border-cyan-500/50 transition min-h-[42px] max-h-[120px]"
             />
             <button
-              onClick={sendMessage}
-              disabled={loading || (!input.trim() && attachments.length === 0)}
+              onClick={() => loading ? abortRef.current?.abort() : sendMessage()}
+              disabled={!loading && (!input.trim() && attachments.length === 0)}
+              title={loading ? 'Stop generating' : 'Send message'}
+              aria-label={loading ? 'Stop generating' : 'Send message'}
               className="p-2.5 text-white bg-gradient-to-r from-cyan-500 to-blue-600 rounded-xl hover:from-cyan-400 hover:to-blue-500 disabled:opacity-30 disabled:cursor-not-allowed transition shrink-0 mb-0.5"
             >
-              <FiSend size={18} />
+              {loading ? <FiSquare size={18} /> : <FiSend size={18} />}
             </button>
           </div>
         </div>
@@ -327,11 +348,12 @@ const AIAssistant: React.FC<AIAssistantProps> = ({ variant = 'floating' }) => {
         onClick={() => setOpen(!open)}
         className="fixed bottom-6 right-6 z-40 w-14 h-14 bg-gradient-to-br from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white rounded-full shadow-2xl shadow-cyan-500/30 flex items-center justify-center transition-all hover:scale-110 active:scale-95"
         title="AI Assistant"
+        aria-label="Toggle AI assistant"
       >
         {open ? <FiX size={24} /> : <FiCpu size={24} />}
       </button>
       {open && (
-        <div className="fixed bottom-24 right-6 z-40 w-96 h-[600px] max-h-[calc(100vh-180px)] bg-[#1A1A2E] border border-gray-700/50 rounded-2xl shadow-2xl backdrop-blur-xl">
+        <div className="fixed bottom-24 right-6 z-40 w-[min(24rem,calc(100vw-3rem))] h-[600px] max-h-[calc(100vh-180px)] bg-[#1A1A2E] border border-gray-700/50 rounded-2xl shadow-2xl backdrop-blur-xl">
           {chatPanel}
         </div>
       )}
@@ -343,6 +365,7 @@ function renderMarkdown(text: string): React.ReactNode {
   const lines = text.split('\n');
   return lines.map((line, i) => {
     const rendered = line
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
       .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
       .replace(/__(.*?)__/g, '<strong>$1</strong>')
       .replace(/\*(.*?)\*/g, '<em>$1</em>')

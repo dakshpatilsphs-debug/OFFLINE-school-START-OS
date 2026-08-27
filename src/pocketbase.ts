@@ -133,6 +133,8 @@ export const addCausalLeave = async (employeeId: string, date: string, reason: s
 export const getCausalLeaves = async (employeeId: string) =>
   getFullList(COLLECTIONS.causalLeaves, { filter: `employeeId = "${employeeId}"`, sort: '-date' });
 
+export const getAllCausalLeaves = async () => getFullList(COLLECTIONS.causalLeaves);
+
 export const deleteCausalLeave = async (id: string) => remove(COLLECTIONS.causalLeaves, id);
 
 // ===== Salary Slip Audit =====

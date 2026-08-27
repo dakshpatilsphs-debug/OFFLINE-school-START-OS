@@ -4,7 +4,7 @@ import App from './App';
 import './index.css';
 
 const initialTheme = localStorage.getItem('uiTheme');
-if (initialTheme === 'wrb' || initialTheme === 'neu') {
+if (initialTheme === 'wrb' || initialTheme === 'neu' || initialTheme === 'blackblue') {
   document.documentElement.setAttribute('data-theme', initialTheme);
 } else {
   document.documentElement.setAttribute('data-theme', 'neu');

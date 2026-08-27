@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { FiX, FiUpload, FiEye, FiSettings, FiPlus, FiDollarSign, FiCalendar, FiUser, FiTag, FiFileText } from 'react-icons/fi';
 import { Student, Fee, Expense, Employee } from './types';
 
@@ -88,6 +88,19 @@ const inputReadonly = "w-full p-2 bg-gray-700 rounded border border-gray-600 tex
 
 export const AppModals: React.FC<ModalProps> = (p) => {
   const [feeStudentSearch, setFeeStudentSearch] = React.useState('');
+  const [saving, setSaving] = React.useState(false);
+
+  React.useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') p.onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [p.onClose]);
+
+  const guardSave = (fn: () => void | Promise<void>) => async () => {
+    if (saving || p.uploading) return;
+    setSaving(true);
+    try { await fn(); } finally { setSaving(false); }
+  };
 
   const toggleSubmittedDocument = (documentName: string) => {
     p.setStudentForm(prev => {
@@ -101,16 +114,16 @@ export const AppModals: React.FC<ModalProps> = (p) => {
 
   const renderClassMgmt = () => (
     <div className="space-y-4">
-      <div className="flex justify-between items-center"><h3 className="text-xl font-bold text-cyan-400">Manage Classes</h3><button onClick={() => p.setShowClassMgmt(false)} className="text-gray-400 hover:text-white"><FiX size={24} /></button></div>
+      <div className="flex justify-between items-center"><h3 className="text-xl font-bold text-cyan-400">Manage Classes</h3><button onClick={() => p.setShowClassMgmt(false)} aria-label="Close class manager" className="text-gray-400 hover:text-white"><FiX size={24} /></button></div>
       <div className="flex gap-2">
-        <input placeholder="Enter class (e.g., 10A)" value={p.newClassName} onChange={e => p.setNewClassName(e.target.value.toUpperCase())} className="flex-1 p-3 bg-gray-800 rounded-lg border border-gray-700 text-white uppercase" onKeyPress={e => e.key === 'Enter' && p.handleAddClass()} />
-        <button onClick={p.handleAddClass} className="px-4 py-3 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-lg"><FiPlus size={18} /></button>
+        <input placeholder="Enter class (e.g., 10A)" value={p.newClassName} onChange={e => p.setNewClassName(e.target.value.toUpperCase())} className="flex-1 p-3 bg-gray-800 rounded-lg border border-gray-700 text-white uppercase" onKeyDown={e => e.key === 'Enter' && p.handleAddClass()} />
+        <button onClick={p.handleAddClass} aria-label="Add class" className="px-4 py-3 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-lg"><FiPlus size={18} /></button>
       </div>
       <div className="grid grid-cols-2 md:grid-cols-3 gap-3 max-h-60 overflow-y-auto">
         {p.classes.map(c => (
           <div key={c} className="flex items-center justify-between p-3 bg-gray-800 rounded-lg border border-gray-700">
             <span className="font-mono text-cyan-400">{c}</span>
-            <button onClick={() => p.handleRemoveClass(c)} className="text-red-400 hover:text-red-300"><FiX size={18} /></button>
+            <button onClick={() => { if (confirm(`Remove class "${c}"? Students in this class will keep their data but the class option disappears.`)) p.handleRemoveClass(c); }} aria-label={`Remove class ${c}`} title={`Remove ${c}`} className="text-red-400 hover:text-red-300"><FiX size={18} /></button>
           </div>
         ))}
       </div>
@@ -120,17 +133,17 @@ export const AppModals: React.FC<ModalProps> = (p) => {
 
   const renderPackageMgmt = () => (
     <div className="space-y-4">
-      <div className="flex justify-between items-center"><h3 className="text-xl font-bold text-cyan-400">Manage Fee Packages</h3><button onClick={() => p.setShowPackageMgmt(false)} className="text-gray-400 hover:text-white"><FiX size={24} /></button></div>
+      <div className="flex justify-between items-center"><h3 className="text-xl font-bold text-cyan-400">Manage Fee Packages</h3><button onClick={() => p.setShowPackageMgmt(false)} aria-label="Close package manager" className="text-gray-400 hover:text-white"><FiX size={24} /></button></div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
         <input placeholder="Package Name" value={p.newPackageName} onChange={e => p.setNewPackageName(e.target.value)} className="p-3 bg-gray-800 rounded-lg border border-gray-700 text-white" />
-        <input type="number" placeholder="Amount (₹)" value={p.newPackageAmount} onChange={e => p.setNewPackageAmount(e.target.value)} className="p-3 bg-gray-800 rounded-lg border border-gray-700 text-white" onKeyPress={e => e.key === 'Enter' && p.handleAddPackage()} />
-        <button onClick={p.handleAddPackage} className="px-4 py-3 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-lg font-semibold flex items-center justify-center gap-2"><FiPlus size={18} /> Add</button>
+        <input type="number" min={0} placeholder="Amount (â‚¹)" value={p.newPackageAmount} onChange={e => p.setNewPackageAmount(e.target.value)} className="p-3 bg-gray-800 rounded-lg border border-gray-700 text-white" onKeyDown={e => e.key === 'Enter' && p.handleAddPackage()} />
+        <button onClick={p.handleAddPackage} aria-label="Add package" className="px-4 py-3 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-lg font-semibold flex items-center justify-center gap-2"><FiPlus size={18} /> Add</button>
       </div>
       <div className="space-y-2 max-h-60 overflow-y-auto">
         {p.packages.map(pkg => (
           <div key={pkg.name} className="flex items-center justify-between p-3 bg-gray-800 rounded-lg border border-gray-700">
-            <div><span className="font-semibold text-white">{pkg.name}</span><span className="ml-2 text-yellow-400">₹{pkg.amount.toLocaleString()}</span></div>
-            <button onClick={() => p.handleRemovePackage(pkg.name)} className="text-red-400 hover:text-red-300"><FiX size={18} /></button>
+            <div><span className="font-semibold text-white">{pkg.name}</span><span className="ml-2 text-yellow-400">â‚¹{pkg.amount.toLocaleString()}</span></div>
+            <button onClick={() => { if (confirm(`Remove fee package "${pkg.name}"? Existing students keep their current fees.`)) p.handleRemovePackage(pkg.name); }} aria-label={`Remove package ${pkg.name}`} title={`Remove ${pkg.name}`} className="text-red-400 hover:text-red-300"><FiX size={18} /></button>
           </div>
         ))}
       </div>
@@ -141,7 +154,7 @@ export const AppModals: React.FC<ModalProps> = (p) => {
 
   const renderDocumentMgmt = () => (
     <div className="space-y-4">
-      <div className="flex justify-between items-center"><h3 className="text-xl font-bold text-cyan-400">Manage Submitted Documents</h3><button onClick={() => p.setShowDocumentMgmt(false)} className="text-gray-400 hover:text-white"><FiX size={24} /></button></div>
+      <div className="flex justify-between items-center"><h3 className="text-xl font-bold text-cyan-400">Manage Submitted Documents</h3><button onClick={() => p.setShowDocumentMgmt(false)} aria-label="Close document manager" className="text-gray-400 hover:text-white"><FiX size={24} /></button></div>
       <div className="flex gap-2">
         <input placeholder="Enter document name" value={p.newDocumentName} onChange={e => p.setNewDocumentName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); p.handleAddDocumentOption(); } }} className="flex-1 p-3 bg-gray-800 rounded-lg border border-gray-700 text-white" />
         <button type="button" onClick={p.handleAddDocumentOption} className="px-4 py-3 bg-gradient-to-r from-cyan-500 to-blue-500 text-white rounded-lg font-semibold flex items-center justify-center gap-2"><FiPlus size={18} /> Add</button>
@@ -264,8 +277,8 @@ export const AppModals: React.FC<ModalProps> = (p) => {
           </div>
           <div className="flex gap-2">
             <select value={p.studentForm.package} onChange={e => p.handlePackageChange(e.target.value)} className="flex-1 p-3 bg-gray-800 rounded-lg border border-gray-700 text-white focus:border-cyan-500 focus:outline-none">
-              <option value="">— Select Package —</option>
-              {p.packages.map(pkg => <option key={pkg.name} value={pkg.name}>{pkg.name} - ₹{pkg.amount.toLocaleString()}</option>)}
+              <option value="">â€” Select Package â€”</option>
+              {p.packages.map(pkg => <option key={pkg.name} value={pkg.name}>{pkg.name} - â‚¹{pkg.amount.toLocaleString()}</option>)}
               <option value="Custom">Custom Amount</option>
             </select>
             <input type="number" placeholder="Amount" value={p.studentForm.feeAmount || ''} onChange={e => {
@@ -295,7 +308,7 @@ export const AppModals: React.FC<ModalProps> = (p) => {
                 </div>
                 <div className="shrink-0 px-3 py-2 bg-cyan-500/10 border border-cyan-500/30 rounded-lg">
                   <p className="text-[10px] text-gray-400">Monthly EMI</p>
-                  <p className="text-sm font-bold text-yellow-400">₹{Math.ceil((p.studentForm.feeAmount || 0) / Math.min(Math.max(p.studentForm.emiMonths || 11, 1), 11)).toLocaleString()}</p>
+                  <p className="text-sm font-bold text-yellow-400">â‚¹{Math.ceil((p.studentForm.feeAmount || 0) / Math.min(Math.max(p.studentForm.emiMonths || 11, 1), 11)).toLocaleString()}</p>
                 </div>
               </div>
             )}
@@ -328,7 +341,7 @@ export const AppModals: React.FC<ModalProps> = (p) => {
           )}
         </div>
       </div>
-      <button onClick={p.handleSaveStudent} className="w-full bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white p-4 rounded-lg font-bold text-lg shadow-lg shadow-cyan-500/20">{p.modalType === 'add' ? 'Add Student' : 'Update Student'}</button>
+      <button onClick={guardSave(p.handleSaveStudent)} disabled={saving} className="w-full bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white p-4 rounded-lg font-bold text-lg shadow-lg shadow-cyan-500/20 disabled:opacity-50 disabled:cursor-not-allowed">{saving ? 'Savingâ€¦' : (p.modalType === 'add' ? 'Add Student' : 'Update Student')}</button>
     </div>
   );
 
@@ -370,7 +383,7 @@ export const AppModals: React.FC<ModalProps> = (p) => {
             <div className="max-h-32 overflow-y-auto space-y-1 pr-1">
               {p.students.filter(s => s.status === 'ACTIVE').filter(s => !p.feeClassFilter || s.class === p.feeClassFilter).filter(s => { const q = (feeStudentSearch || '').toLowerCase().trim(); if (!q) return true; return (s.name || '').toLowerCase().includes(q) || (s.autoId || '').toLowerCase().includes(q) || (s.rollNumber || '').toLowerCase().includes(q) || (s.class || '').toLowerCase().includes(q); }).sort((a, b) => (a.class || '').localeCompare(b.class || '') || (a.name || '').localeCompare(b.name || '')).map(s => {
                 const selected = p.selectedStudentForFee === s.id;
-                return <button type="button" key={s.id} onClick={() => p.handleStudentSelection(s.id!)} className={`w-full text-left px-2 py-1.5 rounded border transition-all text-xs ${selected ? 'bg-cyan-500/20 border-cyan-500 text-white' : 'bg-gray-900/60 border-gray-700 text-gray-300 hover:border-cyan-500/50'}`}><div className="flex items-center justify-between gap-2"><div><p className="font-semibold text-xs">{s.name}</p><p className="text-[10px] text-cyan-400/80 font-mono">{s.class} | {s.autoId} | Roll: {s.rollNumber || '—'}</p></div><div className="text-right shrink-0"><p className="text-xs font-bold text-yellow-400">₹{(s.feeAmount || 0).toLocaleString()}</p>{selected && <p className="text-[10px] text-emerald-400">Selected</p>}</div></div></button>;
+                return <button type="button" key={s.id} onClick={() => p.handleStudentSelection(s.id!)} className={`w-full text-left px-2 py-1.5 rounded border transition-all text-xs ${selected ? 'bg-cyan-500/20 border-cyan-500 text-white' : 'bg-gray-900/60 border-gray-700 text-gray-300 hover:border-cyan-500/50'}`}><div className="flex items-center justify-between gap-2"><div><p className="font-semibold text-xs">{s.name}</p><p className="text-[10px] text-cyan-400/80 font-mono">{s.class} | {s.autoId} | Roll: {s.rollNumber || 'â€”'}</p></div><div className="text-right shrink-0"><p className="text-xs font-bold text-yellow-400">â‚¹{(s.feeAmount || 0).toLocaleString()}</p>{selected && <p className="text-[10px] text-emerald-400">Selected</p>}</div></div></button>;
               })}
               {p.students.filter(s => s.status === 'ACTIVE').filter(s => !p.feeClassFilter || s.class === p.feeClassFilter).filter(s => { const q = (feeStudentSearch || '').toLowerCase().trim(); if (!q) return true; return (s.name || '').toLowerCase().includes(q) || (s.autoId || '').toLowerCase().includes(q) || (s.rollNumber || '').toLowerCase().includes(q) || (s.class || '').toLowerCase().includes(q); }).length === 0 && <div className="p-3 text-center text-xs text-gray-500">No matching active students found.</div>}
             </div>
@@ -384,10 +397,10 @@ export const AppModals: React.FC<ModalProps> = (p) => {
               <div className="col-span-3 flex items-center gap-3 bg-cyan-500/10 border border-cyan-500/30 rounded-lg px-3 py-2">
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-bold text-cyan-300 truncate">{p.feeForm.studentName}</p>
-                  <p className="text-[10px] text-gray-400">{emiStudent ? `${emiStudent.class} | ${emiStudent.autoId} | Roll: ${emiStudent.rollNumber || '—'}` : ''}</p>
+                  <p className="text-[10px] text-gray-400">{emiStudent ? `${emiStudent.class} | ${emiStudent.autoId} | Roll: ${emiStudent.rollNumber || 'â€”'}` : ''}</p>
                 </div>
                 <div className="text-right shrink-0">
-                  <p className="text-xs font-bold text-yellow-400">₹{((p.feeForm as any).originalAmount || p.feeForm.amount || 0).toLocaleString()}</p>
+                  <p className="text-xs font-bold text-yellow-400">â‚¹{((p.feeForm as any).originalAmount || p.feeForm.amount || 0).toLocaleString()}</p>
                   <p className="text-[10px] text-emerald-400">Selected</p>
                 </div>
               </div>
@@ -400,7 +413,7 @@ export const AppModals: React.FC<ModalProps> = (p) => {
                     </select>
                   </div>
                   <div className="flex-1 space-y-0.5">
-                    <label className="text-[11px] text-cyan-400">Installment Amount (₹)</label>
+                    <label className="text-[11px] text-cyan-400">Installment Amount (â‚¹)</label>
                     <input readOnly value={Math.ceil(((p.feeForm as any).originalAmount || p.feeForm.amount || 0) / Math.min(Math.max(Number((p.feeForm as any).emiTotalMonths || (emiStudent as any).emiMonths || 11), 1), 11)).toLocaleString()} className="w-full p-2 bg-gray-700 rounded border border-gray-600 text-yellow-400 font-bold text-sm" />
                   </div>
                   <div className="flex-1 space-y-0.5">
@@ -414,11 +427,11 @@ export const AppModals: React.FC<ModalProps> = (p) => {
         })()}
         <div className="col-span-3 flex items-end gap-3">
           <div className="flex-1 space-y-0.5">
-            <label className="text-[11px] text-cyan-400">Package (₹)</label>
+            <label className="text-[11px] text-cyan-400">Package (â‚¹)</label>
             <input type="number" value={(p.feeForm as any).originalAmount || p.feeForm.amount || 0} readOnly className="w-full p-2 bg-gray-700 rounded border border-gray-600 text-white font-bold text-sm" />
           </div>
           <div className="flex-1 space-y-0.5">
-            <label className="text-[11px] text-cyan-400">Payment (₹)</label>
+            <label className="text-[11px] text-cyan-400">Payment (â‚¹)</label>
             <input type="number" value={(p.feeForm as any).paymentAmount ?? p.feeForm.amount ?? ''} onChange={e => { const payableAmount = Number((p.feeForm as any).payableAmount ?? p.feeForm.amount ?? 0); const paymentAmount = Math.min(Math.max(parseFloat(e.target.value) || 0, 0), payableAmount); p.setFeeForm(prev => ({ ...prev, paymentAmount, amount: paymentAmount, balanceAmount: Math.max(payableAmount - paymentAmount, 0), status: paymentAmount > 0 ? 'paid' : prev.status } as any)); }} className={inputCls} />
           </div>
           <div className="flex-1 space-y-0.5">
@@ -428,7 +441,7 @@ export const AppModals: React.FC<ModalProps> = (p) => {
         </div>
         <div className="col-span-3 flex items-end gap-3">
           <div className="flex-1 space-y-0.5">
-            <label className="text-[11px] text-cyan-400">Balance (₹)</label>
+            <label className="text-[11px] text-cyan-400">Balance (â‚¹)</label>
             <input type="number" value={(p.feeForm as any).balanceAmount ?? Math.max(Number((p.feeForm as any).payableAmount || 0) - Number((p.feeForm as any).paymentAmount || 0), 0)} readOnly className="w-full p-2 bg-gray-700 rounded border border-gray-600 text-orange-400 font-bold text-sm" />
           </div>
           <div className="flex-1 space-y-0.5">
@@ -447,12 +460,12 @@ export const AppModals: React.FC<ModalProps> = (p) => {
             <div className="flex-1 space-y-0.5">
               <label className="text-[11px] text-cyan-400">Discount Type</label>
               <select value={(p.feeForm as any).discountType || 'amount'} onChange={e => { const discountType = e.target.value as 'amount' | 'percent'; const originalAmount = (p.feeForm as any).originalAmount || 0; const discountValue = (p.feeForm as any).discountValue || 0; const calculated = calculateFeeDiscount(originalAmount, discountType, discountValue, Boolean((p.feeForm as any).applyDiscount)); const previousPayment = Number((p.feeForm as any).paymentAmount ?? calculated.amount); const paymentAmount = Math.min(previousPayment, calculated.amount); p.setFeeForm(prev => ({ ...prev, discountType, ...calculated, payableAmount: calculated.amount, paymentAmount, amount: paymentAmount, balanceAmount: Math.max(calculated.amount - paymentAmount, 0) } as any)); }} className={inputCls}>
-                <option value="amount">₹ Amount</option>
+                <option value="amount">â‚¹ Amount</option>
                 <option value="percent">% Percent</option>
               </select>
             </div>
             <div className="flex-1 space-y-0.5">
-              <label className="text-[11px] text-cyan-400">Discount {(p.feeForm as any).discountType === 'percent' ? '(%)' : '(₹)'}</label>
+              <label className="text-[11px] text-cyan-400">Discount {(p.feeForm as any).discountType === 'percent' ? '(%)' : '(â‚¹)'}</label>
               <input type="number" value={(p.feeForm as any).discountValue || ''} onChange={e => { const discountValue = parseFloat(e.target.value) || 0; const discountType = ((p.feeForm as any).discountType || 'amount') as 'amount' | 'percent'; const originalAmount = (p.feeForm as any).originalAmount || 0; const calculated = calculateFeeDiscount(originalAmount, discountType, discountValue, Boolean((p.feeForm as any).applyDiscount)); const previousPayment = Number((p.feeForm as any).paymentAmount ?? calculated.amount); const paymentAmount = Math.min(previousPayment, calculated.amount); p.setFeeForm(prev => ({ ...prev, discountValue, ...calculated, payableAmount: calculated.amount, paymentAmount, amount: paymentAmount, balanceAmount: Math.max(calculated.amount - paymentAmount, 0) } as any)); }} className={inputCls} />
             </div>
             <div className="flex-1" />
@@ -463,7 +476,7 @@ export const AppModals: React.FC<ModalProps> = (p) => {
           <input value={p.feeForm.description} onChange={e => p.setFeeForm({ ...p.feeForm, description: e.target.value })} className={inputCls} />
         </div>
       </div>
-      <button onClick={p.handleSaveFee} disabled={!p.feeForm.studentId} className={`w-full py-2.5 rounded-lg font-bold text-sm ${p.feeForm.studentId ? 'bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white shadow-lg shadow-cyan-500/20' : 'bg-gray-600 text-gray-400 cursor-not-allowed'}`}>{p.modalType === 'add' ? 'Add Fee' : 'Update Fee'}</button>
+      <button onClick={guardSave(p.handleSaveFee)} disabled={!p.feeForm.studentId || saving} className={`w-full py-2.5 rounded-lg font-bold text-sm ${p.feeForm.studentId ? 'bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white shadow-lg shadow-cyan-500/20' : 'bg-gray-600 text-gray-400 cursor-not-allowed'} disabled:opacity-50 disabled:cursor-not-allowed`}>{saving ? 'Savingâ€¦' : (p.modalType === 'add' ? 'Add Fee' : 'Update Fee')}</button>
     </div>
   );
 
@@ -474,7 +487,7 @@ export const AppModals: React.FC<ModalProps> = (p) => {
         <div className="space-y-1"><label className="text-xs text-cyan-400">Category</label><select value={p.expenseForm.category} onChange={e => p.setExpenseForm({ ...p.expenseForm, category: e.target.value })} className={inputCls}><option>Salaries</option><option>Utilities</option><option>Maintenance</option><option>Supplies</option><option>Transport</option><option>Other</option></select></div>
         <div className="space-y-1 col-span-2"><label className="text-xs text-cyan-400">Link to Employee (Paid To)</label><select value={p.expenseForm.employeeId || ''} onChange={e => p.handleEmployeeSelectionForExpense(e.target.value)} className={inputCls}><option value="">-- Select Employee (Optional) --</option>{p.employees.map(emp => <option key={emp.id} value={emp.id}>{emp.autoId} - {emp.name} ({emp.role})</option>)}</select></div>
         <div className="space-y-1"><label className="text-xs text-cyan-400">Paid To (Manual)</label><input placeholder="Recipient name" value={p.expenseForm.paidTo} onChange={e => p.setExpenseForm({ ...p.expenseForm, paidTo: e.target.value, employeeId: '' })} className={inputCls} /></div>
-        <div className="space-y-1"><label className="text-xs text-cyan-400">Amount (₹)</label><input type="number" value={p.expenseForm.amount || ''} onChange={e => p.setExpenseForm({ ...p.expenseForm, amount: parseFloat(e.target.value) || 0 })} className={inputCls} /></div>
+        <div className="space-y-1"><label className="text-xs text-cyan-400">Amount (â‚¹)</label><input type="number" value={p.expenseForm.amount || ''} onChange={e => p.setExpenseForm({ ...p.expenseForm, amount: parseFloat(e.target.value) || 0 })} className={inputCls} /></div>
         {p.expenseForm.category === 'Salaries' && (
           <div className="space-y-1"><label className="text-xs text-cyan-400">Salary Month <span className="text-gray-500">(report uses this)</span></label><input type="month" value={p.expenseForm.salaryMonth || ''} onChange={e => p.setExpenseForm({ ...p.expenseForm, salaryMonth: e.target.value })} className={inputCls} /></div>
         )}
@@ -483,7 +496,7 @@ export const AppModals: React.FC<ModalProps> = (p) => {
         <div className="space-y-1 col-span-2"><label className="text-xs text-cyan-400">Description</label><input value={p.expenseForm.description} onChange={e => p.setExpenseForm({ ...p.expenseForm, description: e.target.value })} className={inputCls} /></div>
         {renderBillUpload(p.expenseForm.billUrl)}
       </div>
-      <button onClick={p.handleSaveExpense} className="w-full bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white p-4 rounded-lg font-bold text-lg shadow-lg shadow-cyan-500/20">{p.modalType === 'add' ? 'Add Expense' : 'Update Expense'}</button>
+      <button onClick={guardSave(p.handleSaveExpense)} disabled={saving} className="w-full bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white p-4 rounded-lg font-bold text-lg shadow-lg shadow-cyan-500/20 disabled:opacity-50 disabled:cursor-not-allowed">{saving ? 'Savingâ€¦' : (p.modalType === 'add' ? 'Add Expense' : 'Update Expense')}</button>
     </div>
   );
 
@@ -493,10 +506,10 @@ export const AppModals: React.FC<ModalProps> = (p) => {
         <div className="space-y-1"><label className="text-xs text-cyan-400">Auto ID</label><input value={p.employeeForm.autoId} readOnly className={inputReadonly} /></div>
         <div className="space-y-1"><label className="text-xs text-cyan-400">Name <span className="text-yellow-400">(Auto Caps)</span></label><input placeholder="EMPLOYEE NAME" value={p.employeeForm.name} onChange={e => p.handleAutoCaps(e, 'name', p.setEmployeeForm)} className={inputCls + ' uppercase'} /></div>
         <div className="space-y-1"><label className="text-xs text-cyan-400">Role / Position</label><select value={p.employeeForm.role} onChange={e => p.handleAutoCaps(e, 'role', p.setEmployeeForm)} className={inputCls + ' uppercase'}><option>TEACHER</option><option>PRINCIPAL</option><option>ADMIN STAFF</option><option>ACCOUNTANT</option><option>LIBRARIAN</option><option>PEON</option><option>SECURITY</option><option>DRIVER</option><option>OTHER</option></select></div>
-        <div className="space-y-1"><label className="text-xs text-cyan-400">Phone</label><input placeholder="Phone" value={p.employeeForm.phone} onChange={e => p.setEmployeeForm({ ...p.employeeForm, phone: e.target.value })} className={inputCls} /></div>
-        <div className="space-y-1"><label className="text-xs text-cyan-400">Email</label><input placeholder="Email" value={p.employeeForm.email} onChange={e => p.setEmployeeForm({ ...p.employeeForm, email: e.target.value })} className={inputCls} /></div>
-        <div className="space-y-1"><label className="text-xs text-cyan-400">New Salary (₹)</label><input type="number" value={p.employeeForm.salary || ''} onChange={e => p.setEmployeeForm({ ...p.employeeForm, salary: parseFloat(e.target.value) || 0 })} className={inputCls} /></div>
-        <div className="space-y-1"><label className="text-xs text-cyan-400">Old Salary (₹)</label><input type="number" value={(p.employeeForm as any).oldSalary || ''} onChange={e => p.setEmployeeForm(prev => ({ ...(prev as any), oldSalary: parseFloat(e.target.value) || 0 }))} className={inputCls} /></div>
+        <div className="space-y-1"><label className="text-xs text-cyan-400">Phone</label><input type="tel" inputMode="tel" placeholder="Phone" value={p.employeeForm.phone} onChange={e => p.setEmployeeForm({ ...p.employeeForm, phone: e.target.value })} className={inputCls} /></div>
+        <div className="space-y-1"><label className="text-xs text-cyan-400">Email</label><input type="email" placeholder="Email" value={p.employeeForm.email} onChange={e => p.setEmployeeForm({ ...p.employeeForm, email: e.target.value })} className={inputCls} /></div>
+        <div className="space-y-1"><label className="text-xs text-cyan-400">New Salary (â‚¹)</label><input type="number" value={p.employeeForm.salary || ''} onChange={e => p.setEmployeeForm({ ...p.employeeForm, salary: parseFloat(e.target.value) || 0 })} className={inputCls} /></div>
+        <div className="space-y-1"><label className="text-xs text-cyan-400">Old Salary (â‚¹)</label><input type="number" value={(p.employeeForm as any).oldSalary || ''} onChange={e => p.setEmployeeForm(prev => ({ ...(prev as any), oldSalary: parseFloat(e.target.value) || 0 }))} className={inputCls} /></div>
         <div className="space-y-1"><label className="text-xs text-cyan-400">Auto Salary Refresh</label><label className="flex items-center gap-3 p-3 bg-gray-800 rounded-lg border border-gray-700 text-white cursor-pointer"><input type="checkbox" checked={Boolean((p.employeeForm as any).salaryAutoRefresh)} onChange={e => p.setEmployeeForm(prev => ({ ...(prev as any), salaryAutoRefresh: e.target.checked }))} className="w-4 h-4 accent-cyan-500" /><span className="text-sm font-semibold">Enable monthly refresh</span></label></div>
         <div className="space-y-1"><label className="text-xs text-cyan-400">Salary Refresh Day</label><input type="number" min={1} max={28} value={(p.employeeForm as any).salaryRefreshDay || 1} onChange={e => p.setEmployeeForm(prev => ({ ...(prev as any), salaryRefreshDay: Math.min(Math.max(parseInt(e.target.value) || 1, 1), 28) }))} className={inputCls} /><p className="text-xs text-gray-500">Creates salary expense every month on/after this day.</p></div>
         <div className="space-y-1"><label className="text-xs text-cyan-400">Join Date</label><input type="date" value={p.employeeForm.joinDate} onChange={e => p.setEmployeeForm({ ...p.employeeForm, joinDate: e.target.value })} className={inputCls} /></div>
@@ -506,12 +519,12 @@ export const AppModals: React.FC<ModalProps> = (p) => {
         <div className="space-y-1"><label className="text-xs text-cyan-400">Bank Account No.</label><input placeholder="Bank Account Number" value={p.employeeForm.bankAccount || ''} onChange={e => p.setEmployeeForm({ ...p.employeeForm, bankAccount: e.target.value })} className={inputCls} /></div>
         <div className="space-y-1"><label className="text-xs text-cyan-400">PAN / Tax ID</label><input placeholder="PAN / Tax ID" value={p.employeeForm.panTaxId || ''} onChange={e => p.setEmployeeForm({ ...p.employeeForm, panTaxId: e.target.value.toUpperCase() })} className={inputCls + ' uppercase'} /></div>
         <div className="space-y-1"><label className="text-xs text-cyan-400">CL Quota / Year</label><input type="number" min={0} max={365} placeholder="Leave blank for global default" value={(p.employeeForm as any).clQuota || ''} onChange={e => p.setEmployeeForm(prev => ({ ...(prev as any), clQuota: parseFloat(e.target.value) || 0 }))} className={inputCls} /><p className="text-xs text-gray-500">Total CL days per year. Leave 0 or blank for global default.</p></div>
-        <div className="space-y-1"><label className="text-xs text-cyan-400">CL Max / Month (Optional)</label><input type="number" min={0} max={31} placeholder="0 = unlimited carry-forward" value={(p.employeeForm as any).clAllowance || ''} onChange={e => p.setEmployeeForm(prev => ({ ...(prev as any), clAllowance: parseFloat(e.target.value) || 0 }))} className={inputCls} /><p className="text-xs text-gray-500">Optional hard cap per month. Applies only to current/future months — old entries are never affected. Leave 0 for unlimited carry-forward.</p></div>
-        <div className="space-y-1"><label className="text-xs text-cyan-400">Other Deduction (₹) — Default</label><input type="number" min={0} placeholder="e.g. 500" value={(p.employeeForm as any).otherDeduction || ''} onChange={e => p.setEmployeeForm(prev => ({ ...(prev as any), otherDeduction: parseFloat(e.target.value) || 0 }))} className={inputCls} /><p className="text-xs text-gray-500">Default deduction every month (shown as Others(-) in salary slip). For month-specific amounts, use the Deduct button on the Employees page.</p></div>
+        <div className="space-y-1"><label className="text-xs text-cyan-400">CL Max / Month (Optional)</label><input type="number" min={0} max={31} placeholder="0 = unlimited carry-forward" value={(p.employeeForm as any).clAllowance || ''} onChange={e => p.setEmployeeForm(prev => ({ ...(prev as any), clAllowance: parseFloat(e.target.value) || 0 }))} className={inputCls} /><p className="text-xs text-gray-500">Optional hard cap per month. Applies only to current/future months â€” old entries are never affected. Leave 0 for unlimited carry-forward.</p></div>
+        <div className="space-y-1"><label className="text-xs text-cyan-400">Other Deduction (â‚¹) â€” Default</label><input type="number" min={0} placeholder="e.g. 500" value={(p.employeeForm as any).otherDeduction || ''} onChange={e => p.setEmployeeForm(prev => ({ ...(prev as any), otherDeduction: parseFloat(e.target.value) || 0 }))} className={inputCls} /><p className="text-xs text-gray-500">Default deduction every month (shown as Others(-) in salary slip). For month-specific amounts, use the Deduct button on the Employees page.</p></div>
         <div className="space-y-1 col-span-2"><label className="text-xs text-cyan-400">Address</label><input placeholder="Address" value={p.employeeForm.address} onChange={e => p.setEmployeeForm({ ...p.employeeForm, address: e.target.value })} className={inputCls} /></div>
 
       </div>
-      <button onClick={p.handleSaveEmployee} className="w-full bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white p-4 rounded-lg font-bold text-lg shadow-lg shadow-cyan-500/20">{p.modalType === 'add' ? 'Add Employee' : 'Update Employee'}</button>
+      <button onClick={guardSave(p.handleSaveEmployee)} disabled={saving} className="w-full bg-gradient-to-r from-cyan-500 to-blue-500 hover:from-cyan-600 hover:to-blue-600 text-white p-4 rounded-lg font-bold text-lg shadow-lg shadow-cyan-500/20 disabled:opacity-50 disabled:cursor-not-allowed">{saving ? 'Savingâ€¦' : (p.modalType === 'add' ? 'Add Employee' : 'Update Employee')}</button>
     </div>
   );
 
@@ -591,7 +604,7 @@ export const AppModals: React.FC<ModalProps> = (p) => {
                   <input value={pt.t} onChange={e => updateTitle(i, e.target.value)} className="w-full p-2 bg-gray-800 rounded-lg border border-gray-700 text-white text-sm" placeholder="Point title" />
                   {pt.d.map((desc, di) => (
                     <div key={di} className="flex gap-1 items-center">
-                      <span className="text-gray-500 text-xs shrink-0">•</span>
+                      <span className="text-gray-500 text-xs shrink-0">â€¢</span>
                       <input value={desc} onChange={e => updateDesc(i, di, e.target.value)} className="flex-1 p-1.5 bg-gray-900 rounded-lg border border-gray-700 text-white text-xs" placeholder={`Description ${di + 1}`} />
                       <button onClick={() => removeDesc(i, di)} className="p-1 text-red-400 hover:text-red-300 hover:bg-red-500/20 rounded"><FiX size={12} /></button>
                     </div>
@@ -633,11 +646,11 @@ export const AppModals: React.FC<ModalProps> = (p) => {
   const isFeeForm = p.activeTab === 'fees' || p.forceFeeForm;
 
   return (
-    <div className={`fixed inset-0 bg-black bg-opacity-80 backdrop-blur-sm flex items-center justify-center z-50 ${isFeeForm ? 'p-0' : 'p-4'}`}>
-      <div className={`bg-[#1E1E1E] border border-gray-800 shadow-2xl ${isFeeForm ? 'h-screen w-screen rounded-none p-4' : 'rounded-2xl p-8 max-w-4xl max-h-[90vh]'} overflow-y-auto`}>
+    <div className={`fixed inset-0 bg-black bg-opacity-80 backdrop-blur-sm flex items-center justify-center z-50 ${isFeeForm ? 'p-0' : 'p-4'}`} onClick={p.onClose} role="dialog" aria-modal="true" aria-label={p.modalTitle}>
+      <div className={`bg-[#1E1E1E] border border-gray-800 shadow-2xl ${isFeeForm ? 'h-screen w-screen rounded-none p-4' : 'rounded-2xl p-8 max-w-4xl max-h-[90vh]'} overflow-y-auto`} onClick={e => e.stopPropagation()}>
         <div className={`flex justify-between items-center border-b border-gray-800 ${isFeeForm ? 'mb-3 pb-2' : 'mb-6 pb-4'}`}>
           <h3 className={`font-bold bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent ${isFeeForm ? 'text-lg' : 'text-2xl'}`}>{p.modalTitle}</h3>
-          <button onClick={p.onClose} className="text-gray-400 hover:text-white transition hover:rotate-90 duration-300"><FiX size={isFeeForm ? 20 : 28} /></button>
+          <button onClick={p.onClose} aria-label="Close dialog" title="Close (Esc)" className="text-gray-400 hover:text-white transition hover:rotate-90 duration-300"><FiX size={isFeeForm ? 20 : 28} /></button>
         </div>
         {renderContent()}
       </div>
